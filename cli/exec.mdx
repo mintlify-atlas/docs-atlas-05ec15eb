@@ -1,0 +1,242 @@
+---
+title: 'codaph exec'
+description: 'Run Codex with capture via JSON output parsing'
+---
+
+## Usage
+
+```bash
+codaph exec "<prompt>" [options]
+```
+
+Direct capture wrapper for Codex using JSON output parsing. Spawns `codex exec --json` as a subprocess and parses JSONL output line-by-line.
+
+<Info>
+`codaph exec` uses the `CodexExecAdapter` from `src/lib/adapter-codex-exec.ts` for event capture.
+</Info>
+
+## Arguments
+
+<ParamField path="prompt" type="string" required>
+  The prompt to send to Codex.
+</ParamField>
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory for the Codex session. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--model" type="string">
+  Codex model to use. Defaults to Codex's default model.
+</ParamField>
+
+<ParamField path="--resume-thread-id" type="string">
+  Resume an existing Codex thread instead of starting a new one.
+</ParamField>
+
+<ParamField path="--mubit" type="boolean">
+  Enable Mubit cloud sync (default: auto-enabled if MUBIT_API_KEY is set).
+</ParamField>
+
+<ParamField path="--no-mubit" type="boolean">
+  Disable Mubit cloud sync even if API key is configured.
+</ParamField>
+
+## Examples
+
+### Basic usage
+
+```bash
+codaph exec "Add authentication to the API"
+```
+
+### Specify working directory
+
+```bash
+codaph exec "Refactor the auth module" --cwd /path/to/project
+```
+
+### Use specific model
+
+```bash
+codaph exec "Add tests for auth" --model gpt-4
+```
+
+### Resume existing thread
+
+```bash
+codaph exec "Continue with the auth work" --resume-thread-id thread_abc123
+```
+
+### Local-only capture (no Mubit)
+
+```bash
+codaph exec "Quick experiment" --no-mubit
+```
+
+## How It Works
+
+<Steps>
+  <Step title="Build Codex command">
+    Constructs `codex exec --json` command with prompt and options.
+  </Step>
+  
+  <Step title="Spawn subprocess">
+    Spawns Codex as a child process:
+    ```typescript
+    spawn('codex', ['exec', '--json', prompt, ...flags])
+    ```
+  </Step>
+  
+  <Step title="Parse JSONL output">
+    Reads stdout line-by-line and parses each JSON event:
+    ```typescript
+    const event = JSON.parse(line);
+    // Transform to CapturedEventEnvelope
+    ```
+  </Step>
+  
+  <Step title="Capture events">
+    For each parsed event:
+    - Transforms to canonical format
+    - Redacts sensitive data
+    - Appends to local mirror
+    - Writes to Mubit (if enabled)
+  </Step>
+</Steps>
+
+## Event Sources
+
+Events captured via `codaph exec` have source type:
+```typescript
+source: "codex_exec"
+```
+
+This distinguishes them from:
+- `codex_sdk` (captured via `codaph run`)
+- `codex_history` (imported via `codaph push`)
+
+## Differences from `codaph run`
+
+| Feature | `codaph exec` | `codaph run` |
+|---------|---------------|---------------|
+| Adapter | CodexExecAdapter | CodexSdkAdapter |
+| Method | JSON output parsing | SDK streaming |
+| Events | Parse JSONL output | Live event stream |
+| Source | `codex_exec` | `codex_sdk` |
+| Use case | Batch, scripted | Interactive, live |
+| Output | Codex stdout/stderr | SDK events |
+
+<Note>
+`codaph exec` is better for scripted workflows where you want to parse Codex's JSON output directly.
+</Note>
+
+## JSON Output Format
+
+Codex exec outputs JSONL (JSON Lines):
+
+```jsonl
+{"type":"thread.created","thread":{"id":"thread_abc123"}}
+{"type":"thread.message.created","message":{"role":"user","content":"Add auth"}}
+{"type":"thread.item.created","item":{"type":"reasoning","text":"I'll add JWT..."}}
+{"type":"thread.message.created","message":{"role":"assistant","content":"Done"}}
+```
+
+Codeph parses each line and transforms it to `CapturedEventEnvelope` format.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Command not found: codex">
+    **Cause**: Codex SDK not installed or not in PATH
+
+    **Solution**:
+    ```bash
+    # Install Codex SDK
+    npm install -g @openai/codex-sdk
+
+    # Verify installation
+    codex --version
+    ```
+  </Accordion>
+
+  <Accordion title="Invalid JSON output from Codex">
+    **Cause**: Codex not outputting JSON or mixing JSON with text
+
+    **Solution**:
+    Ensure `--json` flag is working:
+    ```bash
+    # Test Codex JSON output
+    codex exec --json "test prompt" | head -5
+    ```
+
+    If not outputting JSON, update Codex SDK.
+  </Accordion>
+
+  <Accordion title="Events missing from mirror">
+    **Cause**: Parse errors or incomplete JSONL output
+
+    **Solution**:
+    ```bash
+    # Check mirror segments
+    ls -la .codaph/segments/
+
+    # Check for parse errors in Codaph output
+    codaph exec "test" 2>&1 | grep -i error
+    ```
+  </Accordion>
+
+  <Accordion title="Subprocess hangs or times out">
+    **Cause**: Codex subprocess waiting for input or crashed
+
+    **Solution**:
+    ```bash
+    # Check for zombie Codex processes
+    ps aux | grep codex
+
+    # Kill stuck processes
+    pkill -9 codex
+
+    # Try with timeout
+    timeout 300 codaph exec "prompt"
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## When to Use
+
+<Tabs>
+  <Tab title="Use codaph exec when...">
+    - Running Codex in automated scripts
+    - Need to parse Codex JSON output
+    - Batch processing multiple prompts
+    - CI/CD pipelines
+    - Want deterministic JSON parsing
+  </Tab>
+  
+  <Tab title="Use codaph run when...">
+    - Interactive development
+    - Real-time event streaming
+    - SDK features beyond exec
+    - Need live progress updates
+    - Working with Codex SDK directly
+  </Tab>
+</Tabs>
+
+## See Also
+
+<CardGroup cols={2}>
+  <Card title="codaph run" icon="rocket" href="/cli/run">
+    Alternative capture using SDK streaming
+  </Card>
+  <Card title="Direct Capture Guide" icon="book" href="/advanced/direct-capture">
+    Detailed guide on direct capture methods
+  </Card>
+  <Card title="Codex Exec Adapter" icon="code" href="/api/adapter-codex-exec">
+    Exec adapter implementation details
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture">
+    How adapters fit into the data flow
+  </Card>
+</CardGroup>

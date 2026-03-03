@@ -1,0 +1,191 @@
+---
+title: 'codaph run'
+description: 'Run Codex with live capture via SDK adapter'
+---
+
+## Usage
+
+```bash
+codaph run "<prompt>" [options]
+```
+
+Direct capture wrapper for Codex. Runs a Codex SDK session with live event streaming and captures all events to the local mirror and Mubit.
+
+<Info>
+`codaph run` uses the `CodexSdkAdapter` from `src/lib/adapter-codex-sdk.ts` for live event capture.
+</Info>
+
+## Arguments
+
+<ParamField path="prompt" type="string" required>
+  The prompt to send to Codex.
+</ParamField>
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory for the Codex session. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--model" type="string">
+  Codex model to use. Defaults to Codex's default model.
+</ParamField>
+
+<ParamField path="--resume-thread-id" type="string">
+  Resume an existing Codex thread instead of starting a new one.
+</ParamField>
+
+<ParamField path="--mubit" type="boolean">
+  Enable Mubit cloud sync (default: auto-enabled if MUBIT_API_KEY is set).
+</ParamField>
+
+<ParamField path="--no-mubit" type="boolean">
+  Disable Mubit cloud sync even if API key is configured.
+</ParamField>
+
+## Examples
+
+### Basic usage
+
+```bash
+codaph run "Add authentication to the API"
+```
+
+### Specify working directory
+
+```bash
+codaph run "Refactor the auth module" --cwd /path/to/project
+```
+
+### Use specific model
+
+```bash
+codaph run "Add tests for auth" --model gpt-4
+```
+
+### Resume existing thread
+
+```bash
+codaph run "Continue with the auth work" --resume-thread-id thread_abc123
+```
+
+### Local-only capture (no Mubit)
+
+```bash
+codaph run "Quick experiment" --no-mubit
+```
+
+## How It Works
+
+<Steps>
+  <Step title="Initialize adapter">
+    Creates a `CodexSdkAdapter` instance with the ingest pipeline.
+  </Step>
+  
+  <Step title="Run Codex session">
+    Calls `adapter.runAndCapture()` which:
+    - Spawns Codex SDK process
+    - Subscribes to Codex event stream
+    - Sends the prompt
+  </Step>
+  
+  <Step title="Capture events">
+    For each Codex event:
+    - Transforms to `CapturedEventEnvelope`
+    - Redacts sensitive data
+    - Appends to local mirror (`.codaph/`)
+    - Writes to Mubit (if enabled)
+  </Step>
+  
+  <Step title="Complete session">
+    Returns session ID, thread ID, and final response.
+  </Step>
+</Steps>
+
+## Event Sources
+
+Events captured via `codaph run` have source type:
+```typescript
+source: "codex_sdk"
+```
+
+This distinguishes them from:
+- `codex_exec` (captured via `codaph exec`)
+- `codex_history` (imported via `codaph push`)
+
+## Differences from `codaph exec`
+
+| Feature | `codaph run` | `codaph exec` |
+|---------|--------------|---------------|
+| Adapter | CodexSdkAdapter | CodexExecAdapter |
+| Method | SDK streaming | JSON output parsing |
+| Events | Live stream | Parse after completion |
+| Source | `codex_sdk` | `codex_exec` |
+| Use case | Interactive, live | Batch, scripted |
+
+<Warning>
+`codaph run` requires Codex SDK to be installed and accessible in PATH.
+</Warning>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Command not found: codex">
+    **Cause**: Codex SDK not installed or not in PATH
+
+    **Solution**:
+    ```bash
+    # Install Codex SDK
+    npm install -g @openai/codex-sdk
+
+    # Or add Codex to PATH
+    export PATH="$PATH:/path/to/codex/bin"
+    ```
+  </Accordion>
+
+  <Accordion title="Events captured but not syncing to Mubit">
+    **Cause**: Mubit API key not configured or circuit breaker open
+
+    **Solution**:
+    ```bash
+    # Check Mubit configuration
+    codaph doctor --mubit
+
+    # Set API key if missing
+    codaph setup --mubit-api-key <your-key>
+
+    # Check for circuit breaker errors in output
+    ```
+  </Accordion>
+
+  <Accordion title="Session ID not showing in TUI">
+    **Cause**: Mirror not flushed or index not updated
+
+    **Solution**:
+    ```bash
+    # Sync and refresh TUI
+    codaph sync
+    codaph tui
+
+    # Or check mirror directly
+    ls -la .codaph/segments/
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## See Also
+
+<CardGroup cols={2}>
+  <Card title="codaph exec" icon="terminal" href="/cli/exec">
+    Alternative capture using JSON output parsing
+  </Card>
+  <Card title="Direct Capture Guide" icon="book" href="/advanced/direct-capture">
+    Detailed guide on direct capture methods
+  </Card>
+  <Card title="Codex SDK Adapter" icon="code" href="/api/adapter-codex-sdk">
+    SDK adapter implementation details
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture">
+    How adapters fit into the data flow
+  </Card>
+</CardGroup>

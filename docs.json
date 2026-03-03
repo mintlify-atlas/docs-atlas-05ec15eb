@@ -110,7 +110,10 @@
               "cli/doctor",
               "cli/mubit-query",
               "cli/hooks",
-              "cli/repair"
+              "cli/repair",
+              "cli/projects",
+              "cli/run",
+              "cli/exec"
             ]
           }
         ]

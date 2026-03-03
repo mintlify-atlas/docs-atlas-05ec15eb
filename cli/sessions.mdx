@@ -6,7 +6,7 @@ description: 'List captured agent sessions from local Codaph mirror'
 ## Usage
 
 ```bash
-codaph sessions [options]
+codaph sessions list [options]
 ```
 
 Lists all captured agent sessions from the local Codaph mirror (`.codaph/` directory). Sessions represent individual agent coding runs captured from Codex, Claude Code, or Gemini CLI.
@@ -34,19 +34,19 @@ Lists all captured agent sessions from the local Codaph mirror (`.codaph/` direc
 ### List recent sessions
 
 ```bash
-codaph sessions
+codaph sessions list
 ```
 
 ### List sessions with JSON output
 
 ```bash
-codaph sessions --json
+codaph sessions list --json
 ```
 
 ### List sessions for specific project
 
 ```bash
-codaph sessions --cwd /path/to/project
+codaph sessions list --cwd /path/to/project
 ```
 
 ## JSON Output Format
