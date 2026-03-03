@@ -1,0 +1,131 @@
+---
+title: Environment Variables
+description: Environment variables used by Codaph CLI
+---
+
+Codaph recognizes several environment variables for configuration. These can be overridden by CLI flags or saved settings.
+
+## Mubit Configuration
+
+<ParamField path="MUBIT_API_KEY" type="string">
+  **Primary Mubit API key variable**
+  
+  Enables Mubit cloud sync and shared memory features. Get your key from [console.mubit.ai](https://console.mubit.ai).
+  
+  Alternative: `MUBIT_APIKEY` (deprecated but supported)
+  
+  Can be overridden by:
+  - `--mubit-api-key` flag
+  - `~/.codaph/settings.json` global config
+</ParamField>
+
+<ParamField path="CODAPH_PROJECT_ID" type="string">
+  Override project ID for Mubit
+  
+  Alternative: `MUBIT_PROJECT_ID`
+  
+  Auto-detected from git remote (owner/repo) if not set.
+</ParamField>
+
+<ParamField path="CODAPH_ACTOR_ID" type="string">
+  Actor/user identifier for Mubit events
+  
+  Auto-detected from:
+  1. GitHub CLI (`gh api user`)
+  2. Git config (`user.name`)
+  3. Shell user (`$USER` or `$USERNAME`)
+</ParamField>
+
+<ParamField path="CODAPH_MUBIT_RUN_SCOPE" type="string">
+  Mubit run scope: `project` or `session`
+  
+  - `project` (default when project ID available) - Shared run across contributors
+  - `session` - Separate run per captured session
+</ParamField>
+
+## OpenAI Configuration
+
+<ParamField path="OPENAI_API_KEY" type="string">
+  OpenAI API key for agent-assisted queries in TUI chat
+  
+  Alternative: `OPENAI_APIKEY` (deprecated but supported)
+  
+  Can be overridden by:
+  - `--openai-api-key` flag
+  - `~/.codaph/settings.json` global config
+</ParamField>
+
+<ParamField path="OPENAI_MODEL" type="string" default="gpt-4.1-mini">
+  OpenAI model for agent queries
+  
+  Can be overridden by `--openai-model` flag
+</ParamField>
+
+## Advanced Mubit Options
+
+<ParamField path="--mubit-endpoint" type="string">
+  Custom Mubit API endpoint (for enterprise deployments)
+</ParamField>
+
+<ParamField path="--mubit-http-endpoint" type="string">
+  Force HTTP transport endpoint
+</ParamField>
+
+<ParamField path="--mubit-grpc-endpoint" type="string">
+  Force gRPC transport endpoint
+</ParamField>
+
+<ParamField path="--mubit-transport" type="string">
+  Transport mode: `auto`, `http`, or `grpc`
+  
+  Default: `auto` (selects based on availability)
+</ParamField>
+
+<ParamField path="--mubit-write-timeout-ms" type="number" default="15000">
+  Write timeout in milliseconds for Mubit operations
+</ParamField>
+
+<ParamField path="--mubit-agent-id" type="string" default="codaph-cli">
+  Agent identifier for Mubit events
+</ParamField>
+
+## Shell Variables
+
+<ParamField path="USER" type="string">
+  Fallback for actor ID if not otherwise configured (Unix/Linux)
+</ParamField>
+
+<ParamField path="USERNAME" type="string">
+  Fallback for actor ID if not otherwise configured (Windows)
+</ParamField>
+
+## Version Detection
+
+<ParamField path="npm_package_version" type="string">
+  Used to detect CLI version when run via npm/bun scripts
+</ParamField>
+
+## Configuration Priority
+
+For most settings, Codaph resolves values in this order (highest priority first):
+
+1. CLI flags (e.g., `--mubit-api-key`)
+2. Environment variables (e.g., `MUBIT_API_KEY`)
+3. Saved settings (`~/.codaph/settings.json` or `.codaph/project.json`)
+4. Auto-detection (e.g., from git/GitHub)
+5. Built-in defaults
+
+## Example Setup
+
+```bash title="~/.bashrc or ~/.zshrc"
+# Mubit cloud sync
+export MUBIT_API_KEY="mb_live_abc123..."
+export CODAPH_ACTOR_ID="your-github-username"
+
+# Optional: OpenAI for TUI chat
+export OPENAI_API_KEY="sk-..."
+```
+
+```bash title="Check effective configuration"
+codaph doctor
+```

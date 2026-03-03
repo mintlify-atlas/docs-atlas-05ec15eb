@@ -1,0 +1,234 @@
+---
+title: codaph pull
+description: Sync cloud activity to local (daily workflow)
+---
+
+Sync Mubit cloud activity to your local `.codaph/` mirror. This is the primary daily workflow command.
+
+## Usage
+
+```bash
+codaph pull [options]
+```
+
+## Description
+
+The `pull` command:
+1. Fetches recent timeline events from Mubit (project/session scope)
+2. Imports new events to local `.codaph/` mirror
+3. Deduplicates events already present locally
+4. Updates remote sync state
+
+This is a **fast, incremental sync** that doesn't replay local agent history. For backfilling historical sessions, use `codaph push`.
+
+## Flags
+
+<ParamField path="--cwd" type="string">
+  Working directory (defaults to current directory)
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output JSON instead of human-readable summary
+</ParamField>
+
+<ParamField path="--refresh" type="boolean" default="true">
+  Refresh timeline from Mubit (disable with `--no-refresh` for cached data)
+</ParamField>
+
+<ParamField path="--timeline-limit" type="number" default="1200">
+  Maximum timeline events to fetch from Mubit
+  
+  Alternative flag: `--limit`
+</ParamField>
+
+### Mubit Configuration
+
+<ParamField path="--mubit-api-key" type="string">
+  Override Mubit API key (or use `MUBIT_API_KEY` env var)
+</ParamField>
+
+<ParamField path="--mubit-project-id" type="string">
+  Override Mubit project ID
+</ParamField>
+
+<ParamField path="--mubit-actor-id" type="string">
+  Override actor ID
+</ParamField>
+
+## Examples
+
+### Basic Pull
+
+```bash
+codaph pull
+```
+
+Output:
+```
+Querying Mubit run scope: codaph:owner/my-project
+Pull (cloud->local): snapshot received=150/1200, imported=12, dedup=138, skipped=0
+Remote sync run: codaph:owner/my-project
+```
+
+### Pull with Custom Limit
+
+```bash
+codaph pull --timeline-limit 500
+```
+
+### Pull in Specific Directory
+
+```bash
+codaph pull --cwd ~/my-project
+```
+
+### JSON Output
+
+```bash
+codaph pull --json
+```
+
+```json
+{
+  "runId": "codaph:owner/my-project",
+  "timelineEvents": 150,
+  "requestedTimelineLimit": 1200,
+  "imported": 12,
+  "deduplicated": 138,
+  "skipped": 0,
+  "suspectedServerCap": false,
+  "noRemoteChangesDetected": false,
+  "promptTimelineEvents": 5,
+  "sessionSummaryTimelineEvents": 3,
+  "diffTimelineEvents": 2
+}
+```
+
+## Output Details
+
+### Standard Output
+
+```
+Pull (cloud->local): snapshot received=150/1200, imported=12, dedup=138, skipped=0, prompt-stream=5, session-stream=3, diff-stream=2
+```
+
+- **received** - Events fetched from Mubit
+- **requested** - Timeline limit (max to fetch)
+- **imported** - New events added to local mirror
+- **dedup** - Events already present (deduplicated)
+- **skipped** - Events skipped (invalid or filtered)
+- **prompt-stream** - Prompt timeline events
+- **session-stream** - Session summary events
+- **diff-stream** - Diff timeline events
+
+### Cooldown Behavior
+
+If automation is enabled and cooldown is active:
+
+```
+Pull (cloud->local): skipped (Cooldown active (300s).)
+```
+
+Default cooldown: 300 seconds (5 minutes)
+
+Override in project settings:
+```json
+{
+  "syncAutomation": {
+    "remotePullCooldownSec": 600
+  }
+}
+```
+
+## Workflow Integration
+
+### Daily Workflow
+
+```bash
+# Morning: sync overnight activity
+codaph pull
+
+# Browse sessions
+codaph tui
+
+# Afternoon: sync again after team commits
+codaph pull
+```
+
+### Automated Pull
+
+If sync automation is enabled during `codaph init`, pull runs automatically:
+
+- After git push (if `autoPullOnSync` enabled)
+- On TUI startup (if `autoWarmTuiOnOpen` enabled)
+- After agent completion (respects cooldown)
+
+Manual pull:
+```bash
+codaph pull
+```
+
+## Mubit Run Scope
+
+Pull fetches events based on Mubit run scope:
+
+### Project Scope (default)
+
+```
+RunId: codaph:owner/my-project
+```
+
+Shared run across all contributors to the project.
+
+### Session Scope
+
+```
+RunId: codaph:owner/my-project:session-abc123
+```
+
+Separate runs per session (if `mubitRunScope: "session"` configured).
+
+## Troubleshooting
+
+### No Mubit API Key
+
+```bash
+Error: Mubit is disabled. Set MUBIT_API_KEY (or MUBIT_APIKEY) and use --mubit.
+```
+
+**Fix:**
+```bash
+codaph setup --mubit-api-key mb_live_...
+# OR
+export MUBIT_API_KEY=mb_live_...
+```
+
+### Skipped (Cooldown)
+
+```
+Pull (cloud->local): skipped (Cooldown active (300s).)
+```
+
+**Fix:** Wait for cooldown or run manually:
+```bash
+codaph pull  # Manual pull ignores automation cooldown
+```
+
+### Server Cap Warning
+
+```
+Pull (cloud->local): snapshot received=1200/1200, capped?
+```
+
+Mubit returned the exact limit requested. Actual timeline may be longer.
+
+**Fix:** Increase limit:
+```bash
+codaph pull --timeline-limit 2400
+```
+
+## Related Commands
+
+- [codaph push](/cli/push) - Import local agent history
+- [codaph status](/cli/status) - View sync status
+- [codaph sync](/cli/sync) - Legacy sync command

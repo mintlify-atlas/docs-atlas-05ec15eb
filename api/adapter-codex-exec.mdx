@@ -1,0 +1,202 @@
+---
+title: 'CodexExecAdapter'
+description: 'Adapter for capturing events from codex exec --json output'
+---
+
+## Overview
+
+The `CodexExecAdapter` captures events from the `codex exec --json` command by spawning a child process and parsing JSONL output.
+
+## Class: CodexExecAdapter
+
+### Constructor
+
+```typescript
+constructor(pipeline: IngestPipeline)
+```
+
+<ParamField path="pipeline" type="IngestPipeline" required>
+  Ingest pipeline for event processing
+</ParamField>
+
+### Methods
+
+#### runAndCapture
+
+Spawns `codex exec` and captures all events from stdout.
+
+```typescript
+async runAndCapture(
+  options: AdapterRunOptions,
+  onEvent?: (event: CapturedEventEnvelope) => Promise<void> | void
+): Promise<AdapterRunResult>
+```
+
+<ParamField path="options" type="AdapterRunOptions" required>
+  Run configuration options
+</ParamField>
+
+<ParamField path="options.prompt" type="string" required>
+  User prompt to send to agent
+</ParamField>
+
+<ParamField path="options.cwd" type="string" required>
+  Working directory for the agent
+</ParamField>
+
+<ParamField path="options.repoId" type="string" optional>
+  Repository ID (auto-generated from cwd if not provided)
+</ParamField>
+
+<ParamField path="options.model" type="string" optional>
+  Model name to use
+</ParamField>
+
+<ParamField path="options.resumeThreadId" type="string" optional>
+  Thread ID to resume existing conversation
+</ParamField>
+
+<ParamField path="onEvent" type="(event: CapturedEventEnvelope) => Promise<void> | void" optional>
+  Callback invoked for each captured event
+</ParamField>
+
+<ResponseField name="sessionId" type="string">
+  UUID for the capture session
+</ResponseField>
+
+<ResponseField name="threadId" type="string | null">
+  Codex thread ID extracted from events
+</ResponseField>
+
+<ResponseField name="finalResponse" type="string | null">
+  Final agent message text
+</ResponseField>
+
+## Supporting Functions
+
+### parseExecJsonLine
+
+Parses a single JSONL line from codex exec output.
+
+```typescript
+function parseExecJsonLine(line: string): ParsedExecLine
+```
+
+<ParamField path="line" type="string" required>
+  Raw JSONL line
+</ParamField>
+
+**Returns:**
+```typescript
+type ParsedExecLine =
+  | { ok: true; event: Record<string, unknown> }
+  | { ok: false; error: string };
+```
+
+### buildArgs
+
+Builds command-line arguments for codex exec.
+
+```typescript
+function buildArgs(options: AdapterRunOptions): string[]
+```
+
+<ParamField path="options" type="AdapterRunOptions" required>
+  Run options
+</ParamField>
+
+**Returns:** Array of command-line arguments
+
+**Example output:**
+```typescript
+// New thread:
+['exec', '--json', '--cd', '/path/to/repo', '--model', 'gpt-4', 'Fix bug']
+
+// Resume thread:
+['exec', 'resume', 'thread-123', '--json', '--cd', '/path/to/repo', 'Continue']
+```
+
+## Implementation Details
+
+### Command Execution
+
+The adapter spawns `codex` as a child process:
+
+```typescript
+const child = spawn('codex', args, {
+  cwd: options.cwd,
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+```
+
+### Event Flow
+
+1. **Prompt event**: Emits `prompt.submitted` immediately
+2. **Process spawn**: Starts `codex exec --json`
+3. **JSONL streaming**: Reads stdout line-by-line
+4. **Event parsing**: Parses each line and ingests into pipeline
+5. **Error collection**: Captures stderr for error reporting
+6. **Exit handling**: Waits for process exit and checks exit code
+
+### Error Handling
+
+The adapter handles multiple error scenarios:
+
+- **JSON parse errors**: Emits `error` event with raw line
+- **Non-zero exit**: Emits `error` event with stderr output
+- **Process errors**: Propagates as exceptions
+
+## Usage Example
+
+```typescript
+import { CodexExecAdapter } from './lib/adapter-codex-exec';
+import { IngestPipeline } from './lib/ingest-pipeline';
+import { JsonlMirror } from './lib/mirror-jsonl';
+
+const mirror = new JsonlMirror('.codaph');
+const pipeline = new IngestPipeline(mirror);
+const adapter = new CodexExecAdapter(pipeline);
+
+const result = await adapter.runAndCapture(
+  {
+    prompt: 'Add unit tests for auth module',
+    cwd: process.cwd(),
+    model: 'gpt-4',
+  },
+  async (event) => {
+    if (event.eventType === 'item.completed') {
+      const item = event.payload.item as { type?: string; text?: string };
+      if (item?.type === 'agent_message') {
+        console.log('Agent:', item.text);
+      }
+    }
+  }
+);
+
+await pipeline.flush();
+console.log('Session:', result.sessionId);
+```
+
+## Comparison with CodexSdkAdapter
+
+| Feature | CodexSdkAdapter | CodexExecAdapter |
+|---------|-----------------|------------------|
+| **Mechanism** | SDK streaming API | Process spawn + JSONL parsing |
+| **Performance** | Lower overhead | Spawns subprocess |
+| **Dependencies** | Requires `@openai/codex-sdk` | Uses system `codex` CLI |
+| **Error details** | SDK exceptions | stderr capture |
+| **Best for** | Programmatic integration | CLI-based workflows |
+
+## Troubleshooting
+
+### codex not found
+
+Ensure `codex` is in your PATH:
+```bash
+which codex  # Unix
+where codex  # Windows
+```
+
+### Parse errors
+
+If you encounter JSON parse errors, check that you're using a compatible Codex CLI version that supports `--json` output.

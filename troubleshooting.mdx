@@ -1,0 +1,574 @@
+---
+title: "Troubleshooting"
+description: "Common issues, diagnostics, and solutions for Codaph"
+icon: "stethoscope"
+---
+
+## Doctor Command
+
+The `codaph doctor` command provides a comprehensive diagnostic report of your Codaph setup.
+
+```bash
+codaph doctor
+```
+
+**Example Output:**
+```
+cwd: /Users/you/project
+repoId(local): a1b2c3d4e5f6
+Mubit project id: owner/repo
+Mubit run scope: project
+Mubit actor id: yourusername
+env MUBIT_API_KEY present: yes
+flag/env key resolved: yes
+Mubit requested: yes
+Mubit runtime: enabled
+Mubit run scope preview: codaph:owner/repo
+Mubit write timeout: 15000ms
+Sync automation: enabled (post-commit:on, agent-complete:on, autoPull:on, tuiWarm:on, cooldown=300s)
+Remote sync state: lastSuccess=2026-03-03T08:15:22.123Z received=148 imported=12 dedup=136 sameSnapshot=0 capped=no pending=no
+OpenAI key present: no
+OpenAI agent: disabled
+Mubit setup looks valid from env/flags.
+```
+
+### What Doctor Checks
+
+- **Current working directory** and repo identification
+- **Mubit configuration**: API key, project ID, actor ID, run scope
+- **Environment variables**: `MUBIT_API_KEY`, `CODEX_PATH`, etc.
+- **Sync automation**: Hook status, cooldown settings
+- **Remote sync state**: Last successful sync, deduplication stats
+- **OpenAI integration**: API key and agent status
+
+**Source:** `src/index.ts:557` (doctor function)
+
+## Common Issues
+
+### Mubit Sync Issues
+
+#### "Mubit is disabled"
+
+<Warning>
+  **Error:** `Mubit is disabled. Set MUBIT_API_KEY (or MUBIT_APIKEY) and use --mubit.`
+</Warning>
+
+**Cause:** No Mubit API key found in environment or settings.
+
+**Fix:**
+
+1. Get an API key from [console.mubit.ai](https://console.mubit.ai)
+2. Save it globally:
+
+```bash
+codaph setup --mubit-api-key your-key-here
+```
+
+Or set as environment variable:
+
+```bash
+export MUBIT_API_KEY=your-key-here
+```
+
+3. Verify with:
+
+```bash
+codaph doctor
+```
+
+Look for: `Mubit runtime: enabled`
+
+#### "Mubit write failed"
+
+<Warning>
+  **Error:** `Mubit write failed: timeout after 15000ms`
+</Warning>
+
+**Cause:** Network timeout or slow connection to Mubit API.
+
+**Fix:**
+
+1. Check network connectivity:
+
+```bash
+ping api.mubit.ai
+```
+
+2. Increase timeout:
+
+```bash
+codaph push --mubit-write-timeout-ms 30000
+```
+
+3. For bulk imports, use local-only mode then repair:
+
+```bash
+codaph push --local-only
+codaph repair cloud
+```
+
+**Architecture note:** The ingest pipeline has a **fail-open circuit breaker** after consecutive Mubit errors. Local mirror writes always succeed; cloud writes are best-effort.
+
+**Source:** `src/lib/ingest-pipeline.ts:167`
+
+#### High Deduplication Count
+
+<Info>
+  **Observation:** `codaph pull` shows `dedup=348, imported=0`
+</Info>
+
+**Cause:** Events already exist in local mirror (duplicate sync).
+
+**This is normal** if:
+- You've already run `codaph pull` recently
+- Multiple users are syncing the same project
+- You ran `codaph repair cloud` (replays existing events)
+
+**No action needed** — deduplication is working correctly.
+
+#### "Suspected Server Cap"
+
+<Warning>
+  **Diagnostic:** `Mubit snapshot appears capped (events=1200 despite requested 1200); Codaph is deduping locally.`
+</Warning>
+
+**Cause:** Mubit timeline API has a maximum page size limit.
+
+**Impact:** You may not see events beyond the cap in a single pull.
+
+**Mitigation:**
+- Codaph automatically deduplicates across multiple pulls
+- Increase pull frequency (reduce cooldown)
+- Use session-scoped runs for large projects
+
+**Note:** This is a **snapshot API limitation**, not a Codaph error. Local sync continues correctly.
+
+**Source:** `src/mubit-remote-sync.ts:395`
+
+### Sync Automation Issues
+
+#### Git Hooks Not Triggering
+
+<Info>
+  **Symptom:** `git commit` doesn't trigger `codaph pull`
+</Info>
+
+**Check hook installation:**
+
+```bash
+cat .git/hooks/post-commit
+```
+
+Should contain:
+```bash
+codaph hooks run post-commit --quiet
+```
+
+**Reinstall hooks:**
+
+```bash
+codaph init --force
+```
+
+**Verify automation settings:**
+
+```bash
+codaph doctor
+```
+
+Look for: `Sync automation: enabled (post-commit:on, ...)`
+
+**Source:** `src/sync-automation.ts:89`
+
+#### "Another Codaph sync is already running"
+
+<Warning>
+  **Error:** `Another Codaph sync is already running for this repo. Try again in a few seconds.`
+</Warning>
+
+**Cause:** Sync lock file (`.codaph/sync-lock.json`) exists from previous operation.
+
+**Fix:**
+
+1. Wait a few seconds for the other process to finish
+2. If stuck (crashed process), manually remove lock:
+
+```bash
+rm .codaph/sync-lock.json
+```
+
+3. Verify no other Codaph processes are running:
+
+```bash
+ps aux | grep codaph
+```
+
+**Source:** `src/sync-automation.ts:84`
+
+#### Cooldown Preventing Pull
+
+<Info>
+  **Symptom:** `codaph pull` says "No remote changes detected" immediately after push
+</Info>
+
+**Cause:** Remote pull cooldown (default 300s = 5 minutes) prevents excessive API calls.
+
+**Check cooldown:**
+
+```bash
+codaph doctor
+```
+
+Look for: `cooldown=300s`
+
+**Override for single pull:**
+
+```bash
+codaph pull --refresh
+```
+
+**Adjust global cooldown:**
+
+Edit `~/.codaph/settings.json`:
+```json
+{
+  "remotePullCooldownSec": 60
+}
+```
+
+**Source:** `src/sync-automation.ts:96`
+
+### Agent Provider Issues
+
+#### "No agent providers detected"
+
+<Info>
+  **Symptom:** `codaph push` reports `scan 0/0 | match 0 | events 0`
+</Info>
+
+**Cause:** No agent marker directories (`.codex/`, `.claude/`, etc.) found.
+
+**Fix:**
+
+1. Run an agent first:
+
+```bash
+codex exec "test prompt"
+```
+
+2. Verify marker directory exists:
+
+```bash
+ls -la .codex/
+```
+
+3. Explicitly specify providers:
+
+```bash
+codaph init --providers codex,claude
+```
+
+**Supported providers:**
+- **Codex** (OpenAI): `.codex/`
+- **Claude Code** (Anthropic): `.claude/`
+- **Gemini CLI** (Google): `~/.config/gemini/`
+
+**Source:** `src/lib/agent-providers.ts:54`
+
+#### Provider History Import Failed
+
+<Warning>
+  **Error:** `Codex history import failed: ENOENT: no such file or directory`
+</Warning>
+
+**Cause:** Agent history directory missing or inaccessible.
+
+**Fix:**
+
+1. Check agent history location:
+
+```bash
+# Codex
+ls ~/.codex/history/
+
+# Claude Code  
+ls ~/.claude/projects/*/history/
+
+# Gemini CLI
+ls ~/.config/gemini/history/
+```
+
+2. Verify file permissions:
+
+```bash
+chmod -R u+r ~/.codex/
+```
+
+3. Skip failed provider:
+
+```bash
+codaph push --providers codex
+```
+
+**Source:** `src/index.ts:1449`
+
+### Session/Timeline Issues
+
+#### "Session not found"
+
+<Warning>
+  **Error:** `Session abc123de not found`
+</Warning>
+
+**Cause:** Session ID doesn't exist in local mirror.
+
+**Fix:**
+
+1. List available sessions:
+
+```bash
+codaph sessions
+```
+
+2. Pull latest from Mubit:
+
+```bash
+codaph pull
+```
+
+3. Verify session ID format (8+ hex chars):
+
+```bash
+codaph sessions | grep abc123
+```
+
+#### Empty Timeline
+
+<Info>
+  **Symptom:** `codaph timeline --session abc123` shows no events
+</Info>
+
+**Cause:** Session exists but has no events, or events filtered out.
+
+**Fix:**
+
+1. Check session exists:
+
+```bash
+codaph sessions
+```
+
+2. Try without filters:
+
+```bash
+codaph timeline --session abc123
+```
+
+3. Check mirror directly:
+
+```bash
+cat .codaph/sessions/abc123de/events.jsonl | wc -l
+```
+
+### TUI Issues
+
+#### "TUI requires an interactive terminal"
+
+<Warning>
+  **Error:** `TUI requires an interactive terminal.`
+</Warning>
+
+**Cause:** Running in non-interactive environment (CI, piped input, etc.).
+
+**Fix:**
+
+Use CLI commands instead:
+
+```bash
+codaph sessions
+codaph timeline --session abc123
+codaph diff --session abc123
+```
+
+#### TUI Rendering Issues
+
+<Info>
+  **Symptom:** Garbled text, overlapping lines, or incorrect colors
+</Info>
+
+**Fix:**
+
+1. Check terminal size:
+
+```bash
+echo $COLUMNS $LINES
+```
+
+Minimum: 80x24
+
+2. Try different terminal:
+
+```bash
+TERM=xterm-256color codaph tui
+```
+
+3. Update terminal emulator to support:
+   - ANSI colors
+   - UTF-8
+   - Cursor positioning
+
+### Installation Issues
+
+#### "command not found: codaph"
+
+**Cause:** Codaph not installed or not in PATH.
+
+**Fix:**
+
+```bash
+# Install globally
+npm install -g codaph
+
+# Verify
+which codaph
+codaph --version
+```
+
+#### Permission Denied
+
+<Warning>
+  **Error:** `EACCES: permission denied, mkdir '.codaph'`
+</Warning>
+
+**Cause:** No write permissions in current directory.
+
+**Fix:**
+
+```bash
+# Check permissions
+ls -la
+
+# Fix ownership
+sudo chown -R $(whoami) .
+
+# Or run in different directory
+cd ~/my-project
+codaph init
+```
+
+## Diagnostic Commands
+
+### Check Configuration
+
+```bash
+codaph doctor
+```
+
+Comprehensive diagnostic report.
+
+### Check Sync Status
+
+```bash
+codaph status
+```
+
+Shows:
+- Local mirror stats
+- Last sync times
+- Automation status
+- Pending triggers
+
+### Inspect Sync State
+
+```bash
+cat .codaph/mubit-remote-sync-state.json | jq
+```
+
+Shows:
+- Last successful sync timestamp
+- Timeline counts
+- Deduplication stats
+- Error messages
+
+### Check Sync Logs
+
+```bash
+tail -f .codaph/sync-automation-log.jsonl
+```
+
+Real-time sync automation events.
+
+### Verify Mirror Integrity
+
+```bash
+# Count sessions
+ls .codaph/sessions/ | wc -l
+
+# Count events
+find .codaph/sessions/ -name "events.jsonl" -exec wc -l {} + | tail -1
+
+# Check manifest
+cat .codaph/manifest.json | jq
+```
+
+## Advanced Diagnostics
+
+### Enable Verbose Logging
+
+```bash
+codaph push --verbose
+codaph pull --verbose
+codaph repair cloud --verbose
+```
+
+### Force Refresh
+
+```bash
+codaph pull --refresh
+```
+
+Ignores cooldown and forces fresh fetch from Mubit.
+
+### Test Mubit Connectivity
+
+```bash
+codaph mubit query "test" --session dummy
+```
+
+Attempts to query Mubit API. If it fails, check:
+- API key validity
+- Network connectivity
+- Firewall/proxy settings
+
+### Repair Cloud Sync
+
+```bash
+codaph repair cloud
+```
+
+Replays local mirror to Mubit. Use when:
+- Cloud sync was interrupted
+- Events missing from Mubit
+- Changed project ID or run scope
+
+## Getting Help
+
+If issues persist:
+
+1. **Check documentation**: [docs.codaph.dev](https://docs.codaph.dev)
+2. **Run diagnostics**: `codaph doctor`
+3. **Check logs**: `.codaph/sync-automation-log.jsonl`
+4. **Report issues**: [github.com/codaph/codaph/issues](https://github.com/codaph/codaph/issues)
+
+Include:
+- Output of `codaph doctor`
+- Error messages (redact sensitive data)
+- Steps to reproduce
+- Operating system and Node.js version
+
+## Related
+
+- [`codaph doctor`](/api-reference/cli#doctor) — Diagnostic command reference
+- [`codaph status`](/api-reference/cli#status) — Status command reference
+- [Sync Automation](/guides/sync-automation) — Understanding git hooks and triggers
+- [Mubit Memory](/api-reference/mubit) — Cloud memory architecture

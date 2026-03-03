@@ -1,0 +1,135 @@
+---
+title: codaph setup
+description: Global setup for Codaph CLI (API keys, actor ID)
+---
+
+Configure global Codaph settings including Mubit API key and actor identity.
+
+## Usage
+
+```bash
+codaph setup [options]
+```
+
+## Description
+
+The `setup` command configures global Codaph settings stored in `~/.codaph/settings.json`. This is typically run once after installing Codaph.
+
+After `setup`, run `codaph init` inside each project to enable per-repo features.
+
+## Flags
+
+<ParamField path="--mubit-api-key" type="string">
+  Mubit API key for cloud sync
+  
+  Get your key from [console.mubit.ai](https://console.mubit.ai)
+</ParamField>
+
+<ParamField path="--mubit-actor-id" type="string">
+  Actor/user identifier for Mubit events
+  
+  Auto-detected from GitHub CLI or git config if not provided
+</ParamField>
+
+<ParamField path="--openai-api-key" type="string">
+  OpenAI API key for agent-assisted queries
+  
+  Optional; enables AI chat in TUI
+</ParamField>
+
+<ParamField path="--yes" type="boolean" default="false">
+  Auto-detect and save actor ID without prompting
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output JSON instead of human-readable text
+</ParamField>
+
+## Examples
+
+### Basic Setup
+
+```bash
+codaph setup --mubit-api-key mb_live_abc123...
+```
+
+### Setup with Actor ID
+
+```bash
+codaph setup \
+  --mubit-api-key mb_live_abc123... \
+  --mubit-actor-id your-github-username
+```
+
+### Setup with OpenAI
+
+```bash
+codaph setup \
+  --mubit-api-key mb_live_abc123... \
+  --openai-api-key sk-proj-...
+```
+
+### Auto-detect Actor
+
+```bash
+codaph setup --mubit-api-key mb_live_abc123... --yes
+```
+
+Auto-detects actor ID from:
+1. GitHub CLI (`gh api user`)
+2. Git config (`git config user.name`)
+3. Shell user (`$USER`)
+
+## Output
+
+```bash
+$ codaph setup --mubit-api-key mb_live_abc123...
+
+Codaph setup (global)
+Config: ~/.codaph/settings.json
+Mubit: ✓ configured | actor=alice
+OpenAI agent: off
+ℹ Next Run `codaph init` inside a repo to create `.codaph/` and enable repo automation.
+```
+
+### JSON Output
+
+```bash
+codaph setup --mubit-api-key mb_live_abc123... --json
+```
+
+```json
+{
+  "changed": true,
+  "globalConfigPath": "~/.codaph/settings.json",
+  "mubit": {
+    "configured": true,
+    "actorId": "alice"
+  },
+  "openai": {
+    "configured": false
+  },
+  "next": {
+    "init": "codaph init"
+  }
+}
+```
+
+## Files Modified
+
+- `~/.codaph/settings.json` - Global settings file
+
+## Next Steps
+
+After global setup:
+
+1. Navigate to a project directory
+2. Run `codaph init` to initialize the project
+3. Run `codaph pull` to sync cloud activity
+4. Run `codaph tui` to browse sessions
+
+## Related Commands
+
+- [codaph init](/cli/init) - Initialize a project
+- [codaph doctor](/cli/overview#advanced) - View current configuration
+- [Environment Variables](/cli/environment-variables) - Alternative configuration methods

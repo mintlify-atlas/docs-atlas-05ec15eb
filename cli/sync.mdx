@@ -1,0 +1,195 @@
+---
+title: codaph sync
+description: Legacy sync command (compatibility alias)
+---
+
+The `codaph sync` command is a legacy/compatibility command that combines push and pull operations.
+
+<Warning>
+For new workflows, use:
+- `codaph pull` for cloud → local sync (daily workflow)
+- `codaph push` for local agent history import (one-time backfill)
+</Warning>
+
+## Usage
+
+```bash
+codaph sync [subcommand] [options]
+```
+
+## Description
+
+The `sync` command provides compatibility with older Codaph workflows. It has evolved into separate `pull` and `push` commands for clarity.
+
+### Default Behavior
+
+When run without arguments:
+- Checks for queued local uploads (fast path)
+- Pulls cloud activity → local mirror
+- Skips full agent history replay (use `codaph push` for backfill)
+
+## Subcommands
+
+### codaph sync
+
+Run sync workflow (push queue + pull):
+
+```bash
+codaph sync [--cwd <path>] [--json]
+```
+
+Equivalent to `codaph pull` in most cases.
+
+### codaph sync pull
+
+```bash
+codaph sync pull [--cwd <path>] [--json]
+```
+
+**Alias for:** `codaph pull`
+
+Syncs cloud activity to local mirror.
+
+### codaph sync push
+
+```bash
+codaph sync push [--cwd <path>] [--json] [--local-only] [--providers <csv>]
+```
+
+**Alias for:** `codaph push`
+
+Imports local agent history (Codex/Claude/Gemini) to Codaph + Mubit.
+
+### codaph sync status
+
+```bash
+codaph sync status [--cwd <path>] [--json]
+```
+
+**Alias for:** `codaph status`
+
+Displays sync and automation status.
+
+### codaph sync setup
+
+```bash
+codaph sync setup [--cwd <path>] [--yes] [--force]
+```
+
+Installs or reinstalls sync automation hooks (post-commit, agent-complete).
+
+### codaph sync all
+
+```bash
+codaph sync all [--cwd <path>] [--json]
+```
+
+Runs both push (history mode) and pull.
+
+## Flags
+
+<ParamField path="--cwd" type="string">
+  Working directory (defaults to current directory)
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output JSON for programmatic use
+</ParamField>
+
+<ParamField path="--local-only" type="boolean" default="false">
+  Disable Mubit cloud sync (local mirror only)
+  
+  **Deprecated:** Use `codaph push --local-only` instead
+</ParamField>
+
+<ParamField path="--providers" type="string">
+  Comma-separated agent providers for push: `codex,claude-code,gemini`
+</ParamField>
+
+<ParamField path="--no-worktrees" type="boolean" default="false">
+  Skip scanning git worktrees during push
+</ParamField>
+
+<ParamField path="--enable-auto" type="boolean" default="false">
+  Enable sync automation hooks
+</ParamField>
+
+<ParamField path="--yes" type="boolean" default="false">
+  Accept defaults without prompting (for `sync setup`)
+</ParamField>
+
+<ParamField path="--force" type="boolean" default="false">
+  Reinstall hooks even if already enabled (for `sync setup`)
+</ParamField>
+
+## Migration Guide
+
+### Old Workflow
+
+```bash
+# Legacy pattern
+codaph sync
+```
+
+### New Workflow
+
+```bash
+# Modern pattern (recommended)
+codaph pull      # Daily: cloud → local
+codaph push      # One-time: backfill history
+```
+
+### Automation Setup
+
+```bash
+# Old
+codaph sync setup
+
+# New (equivalent)
+codaph init      # During project init
+# OR
+codaph sync setup  # Still works for existing projects
+```
+
+## Examples
+
+### Basic Sync
+
+```bash
+codaph sync
+```
+
+Output:
+```
+Push (local->cloud): no queued local uploads (fast path)
+Pull (cloud->local): snapshot received=150/1200, imported=12, dedup=138, skipped=0
+Automation: enabled (post-commit:on, agent-complete:on)
+Fast sync: Mubit-first remote pull + repo-local queue (no global agent history replay).
+Backfill history: run `codaph push` (one-time/occasional).
+```
+
+### Push Agent History
+
+```bash
+# Old
+codaph sync push --providers codex,claude-code
+
+# New (recommended)
+codaph push --providers codex,claude-code
+```
+
+### Pull Only
+
+```bash
+# Old
+codaph sync pull
+
+# New (recommended)
+codaph pull
+```
+
+## Related Commands
+
+- [codaph pull](/cli/pull) - Cloud → local sync (daily)
+- [codaph push](/cli/push) - Agent history import (backfill)
+- [codaph status](/cli/status) - View sync status

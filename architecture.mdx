@@ -1,0 +1,304 @@
+---
+title: Architecture
+description: Understand Codaph's dual-store architecture and data flow
+---
+
+## Overview
+
+Codaph uses a **dual-store architecture** that balances local performance with cloud collaboration:
+
+<CardGroup cols={2}>
+  <Card title="Local JSONL Mirror" icon="database">
+    Fast, deterministic timeline rendering from append-only local storage
+  </Card>
+  <Card title="Mubit Cloud Memory" icon="cloud">
+    Shared collaborative backend for cross-contributor context and semantic query
+  </Card>
+</CardGroup>
+
+## Design Goals
+
+<Steps>
+  <Step title="Capture without disruption">
+    Record coding-agent activity without changing your normal agent workflows
+  </Step>
+  <Step title="Fast local rendering">
+    Keep timeline and diff rendering deterministic and fast in terminals
+  </Step>
+  <Step title="Share across contributors">
+    Enable cross-contributor memory and context through Mubit cloud backend
+  </Step>
+  <Step title="Preserve attribution">
+    Maintain actor attribution from ingestion through query
+  </Step>
+</Steps>
+
+## Components
+
+### Adapters
+
+Adapters capture events from different agent sources:
+
+<AccordionGroup>
+  <Accordion title="Codex SDK Adapter">
+    **Location**: `src/lib/adapter-codex-sdk.ts`
+    
+    Captures live events from Codex SDK streamed runs. Subscribes to the Codex event stream and transforms events into Codaph's canonical format.
+
+    ```typescript
+    const adapter = new CodexSdkAdapter({
+      codexPath: '/path/to/codex',
+      pipeline: ingestPipeline
+    });
+
+    await adapter.runAndCapture({
+      prompt: 'Add auth to API',
+      cwd: '/project/path'
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="Codex Exec Adapter">
+    **Location**: `src/lib/adapter-codex-exec.ts`
+    
+    Parses JSON output from `codex exec --json`. Spawns the codex process and parses JSONL output line-by-line.
+
+    ```bash
+    codaph exec "Refactor the auth module"
+    ```
+  </Accordion>
+
+  <Accordion title="History Sync Adapters">
+    **Locations**: 
+    - `src/codex-history-sync.ts` - Codex `~/.codex/sessions`
+    - `src/claude-history-sync.ts` - Claude Code transcripts
+    - `src/gemini-history-sync.ts` - Gemini CLI transcripts
+
+    Import historical sessions from local agent history directories.
+
+    ```bash
+    codaph push --providers codex,claude-code,gemini
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Ingestion Pipeline
+
+**Location**: `src/lib/ingest-pipeline.ts`
+
+The `IngestPipeline` normalizes events, redacts sensitive data, and orchestrates dual writes:
+
+```typescript
+interface IngestContext {
+  source: AgentSource;
+  repoId: string;
+  actorId?: string | null;
+  sessionId: string;
+  threadId: string | null;
+  sequence: number;
+  eventId?: string;
+  ts?: string;
+}
+```
+
+**Pipeline flow**:
+
+<Steps>
+  <Step title="Redaction">
+    Removes sensitive data via `redactUnknown()` from `src/lib/security.ts`
+  </Step>
+  <Step title="Canonicalization">
+    Creates canonical events with `createCapturedEvent()` - adds `eventId`, `actorId`, timestamps
+  </Step>
+  <Step title="Deduplication">
+    Checks `eventId` index before mirror append
+  </Step>
+  <Step title="Dual write">
+    Writes to local mirror (always) and Mubit (fail-open circuit after consecutive errors)
+  </Step>
+  <Step title="Batching">
+    Supports batching and concurrency for Mubit writes during bulk sync
+  </Step>
+</Steps>
+
+### Storage Layer
+
+#### Local JSONL Mirror
+
+**Location**: `src/lib/mirror-jsonl.ts`
+
+The `JsonlMirror` maintains an append-only event store under `.codaph/`:
+
+```
+.codaph/
+├── manifest.json           # Segment registry
+├── sparse-index.jsonl      # Session→segment lookup
+├── eventid-index.jsonl     # Deduplication index
+└── segments/
+    ├── <session-id>.jsonl  # Event segments
+    └── ...
+```
+
+**Index structures**:
+- **Manifest**: Tracks all segments with checksums
+- **Sparse index**: Maps sessions to segments for fast lookup
+- **Event ID index**: Enables deduplication checks
+
+#### Mubit Cloud Memory
+
+**Location**: `src/lib/memory-mubit.ts`
+
+The `MubitMemoryEngine` writes canonical events to Mubit control APIs:
+
+- Supports **project-scoped** and **session-scoped** run IDs
+- Appends `codaph_event` activity for remote replay
+- Provides semantic query over evidence
+
+**Run ID patterns**:
+```typescript
+// Project scope (collaborative default)
+codaph:<projectId>
+
+// Session scope (isolated sessions)
+codaph:<projectId>:<sessionId>
+```
+
+### Query and Visualization
+
+#### Query Service
+
+**Location**: `src/lib/query-service.ts`
+
+Reads the local mirror and returns:
+- Sessions list with metadata
+- Timeline events with filters
+- Diff summaries
+- Contributor lists
+
+```typescript
+const query = new QueryService(mirror);
+const sessions = await query.listSessions({ repoId });
+const timeline = await query.getTimeline({ 
+  repoId, 
+  sessionId,
+  actorId: 'alice' 
+});
+```
+
+#### CLI and TUI
+
+**Location**: `src/index.ts`
+
+Exposes:
+- CLI commands for setup, sync, status, inspection
+- Interactive TUI for browsing sessions and timelines
+- Local sync and remote Mubit sync workflows
+
+## Data Flow
+
+```mermaid
+graph LR
+    A[Agent Events] --> B[Adapter]
+    B --> C[Ingest Pipeline]
+    C --> D[Redact & Canonicalize]
+    D --> E{Deduplicate?}
+    E -->|New| F[Mirror Append]
+    E -->|Duplicate| G[Skip or Retry]
+    F --> H[Mubit Write]
+    H --> I[Cloud Memory]
+    F --> J[Local .codaph/]
+    J --> K[Query Service]
+    I --> L[Semantic Q&A]
+    K --> M[TUI/CLI]
+    L --> M
+```
+
+<Steps>
+  <Step title="Capture">
+    Codaph captures agent events from live runs or provider history importers
+  </Step>
+  <Step title="Normalize">
+    Ingest pipeline redacts and canonicalizes event payloads
+  </Step>
+  <Step title="Local append">
+    Event is appended to local mirror with `eventId` idempotency checks
+  </Step>
+  <Step title="Cloud write">
+    New events are written to Mubit with actor/project metadata
+  </Step>
+  <Step title="Remote sync">
+    Remote Mubit timeline can be synced back into the mirror
+  </Step>
+  <Step title="Render">
+    TUI and CLI render timeline/diff from mirror and call Mubit for semantic queries
+  </Step>
+</Steps>
+
+## Event Types
+
+From `src/lib/core-types.ts`:
+
+```typescript
+type AgentSource =
+  | "codex_sdk"              // Live Codex SDK capture
+  | "codex_exec"             // codex exec --json wrapper
+  | "codex_history"          // ~/.codex/sessions import
+  | "claude_code_history"    // Claude Code transcript import
+  | "gemini_cli_history";    // Gemini CLI transcript import
+```
+
+<Info>
+Each event source maintains its own sequence numbering and event ID generation to ensure deterministic deduplication.
+</Info>
+
+## Circuit Breaker
+
+The ingest pipeline includes a fail-open circuit breaker for Mubit writes:
+
+- Tracks consecutive Mubit write errors
+- Opens circuit after 3 consecutive failures (configurable)
+- Local mirror writes continue even when circuit is open
+- Allows `codaph repair cloud` to backfill missed events
+
+```typescript
+const pipeline = new IngestPipeline(mirror, {
+  memoryEngine: mubitEngine,
+  memoryMaxConsecutiveErrors: 3,
+  memoryWriteTimeoutMs: 15000,
+  onMemoryError: (error) => console.warn('Mubit write failed:', error)
+});
+```
+
+## Performance Tuning
+
+For bulk sync operations (e.g., `codaph push`):
+
+```typescript
+const pipeline = new IngestPipeline(mirror, {
+  memoryEngine: mubitEngine,
+  memoryWriteConcurrency: 2,      // Parallel Mubit writes
+  memoryBatchSize: 24,            // Batch events for Mubit
+  retryMemoryWriteOnLocalDedup: true  // Retry deduped events
+});
+```
+
+<Warning>
+High concurrency and batch sizes can increase Mubit API load. Use defaults for live capture.
+</Warning>
+
+## See Also
+
+<CardGroup cols={2}>
+  <Card title="Data Model" icon="table" href="/data-model">
+    Event envelope structure and types
+  </Card>
+  <Card title="Sync Automation" icon="rotate" href="/sync-automation">
+    Git hooks and sync triggers
+  </Card>
+  <Card title="Identity Resolution" icon="user" href="/identity-resolution">
+    Project and actor ID resolution
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/core-types">
+    TypeScript APIs and types
+  </Card>
+</CardGroup>

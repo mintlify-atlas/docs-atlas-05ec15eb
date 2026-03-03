@@ -1,0 +1,306 @@
+---
+title: codaph push
+description: Import local agent history to Codaph + Mubit
+---
+
+Import local agent history (Codex, Claude Code, Gemini CLI) into Codaph's `.codaph/` mirror and Mubit cloud memory.
+
+## Usage
+
+```bash
+codaph push [options]
+```
+
+Alias: `codaph import` (compatibility)
+
+## Description
+
+The `push` command:
+1. Scans local agent history directories (`.codex/`, `.claude/`, `.gemini/`)
+2. Parses agent session files (JSONL format)
+3. Imports events to `.codaph/` mirror
+4. Uploads events to Mubit (if enabled)
+5. Publishes shared session artifacts (diffs, summaries)
+
+This is typically run **once** after `codaph init` to backfill historical sessions. Daily workflow uses `codaph pull` instead.
+
+## Flags
+
+<ParamField path="--cwd" type="string">
+  Working directory (defaults to current directory)
+</ParamField>
+
+<ParamField path="--providers" type="string">
+  Comma-separated agent providers to import
+  
+  Options:
+  - `codex,claude-code,gemini` (specific providers)
+  - `all` (all supported providers)
+  - `auto` (auto-detect from project settings)
+  
+  Default: auto-detect or project settings
+</ParamField>
+
+<ParamField path="--local-only" type="boolean" default="false">
+  Import to local `.codaph/` only (skip Mubit upload)
+</ParamField>
+
+<ParamField path="--no-worktrees" type="boolean" default="false">
+  Skip scanning git worktrees
+  
+  By default, push scans main repo + worktrees for agent history
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output JSON instead of human-readable summary
+</ParamField>
+
+### Mubit Configuration
+
+<ParamField path="--mubit-api-key" type="string">
+  Override Mubit API key (or use `MUBIT_API_KEY` env var)
+</ParamField>
+
+<ParamField path="--mubit-project-id" type="string">
+  Override Mubit project ID
+</ParamField>
+
+<ParamField path="--mubit-actor-id" type="string">
+  Override actor ID
+</ParamField>
+
+## Examples
+
+### Basic Push
+
+```bash
+codaph push
+```
+
+Output:
+```
+⠋ Scanning agent history [##############] 45s | scan 120/120 | match 45 | events 1523 | line 8934 | session abc123de | ~/.codex/sessions/2024-01/session_abc123.jsonl
+Push (local->cloud): local events imported=1523, files=45/120, sessions=12, Mubit=on | providers=Codex:e1523/f45
+Push complete. Daily `codaph pull` does not replay local agent history.
+```
+
+### Push Specific Providers
+
+```bash
+codaph push --providers codex,claude-code
+```
+
+### Local-Only Push
+
+```bash
+codaph push --local-only
+```
+
+Imports to `.codaph/` mirror without uploading to Mubit.
+
+### Push All Providers
+
+```bash
+codaph push --providers all
+```
+
+### Skip Worktrees
+
+```bash
+codaph push --no-worktrees
+```
+
+### JSON Output
+
+```bash
+codaph push --json
+```
+
+```json
+{
+  "repoId": "owner/my-project",
+  "actorId": "alice",
+  "summary": {
+    "scannedFiles": 120,
+    "matchedFiles": 45,
+    "importedEvents": 1523,
+    "importedSessions": 12
+  },
+  "providers": {
+    "codex": {
+      "scannedFiles": 80,
+      "matchedFiles": 30,
+      "importedEvents": 1200,
+      "importedSessions": 8,
+      "error": null
+    },
+    "claude-code": {
+      "scannedFiles": 40,
+      "matchedFiles": 15,
+      "importedEvents": 323,
+      "importedSessions": 4,
+      "error": null
+    }
+  },
+  "mubitRequested": true,
+  "mubitEnabled": true
+}
+```
+
+## Output Details
+
+### Progress Display
+
+```
+⠋ Scanning agent history [##############] 45s | scan 120/120 | match 45 | events 1523 | line 8934 | session abc123de | ~/.codex/sessions/2024-01/session_abc123.jsonl
+```
+
+- **scan** - Files scanned / total files
+- **match** - Files matched (valid agent session files)
+- **events** - Events imported so far
+- **line** - Current line in file
+- **session** - Current session ID being processed
+- File path - Current file being scanned
+
+### Summary
+
+```
+Push (local->cloud): local events imported=1523, files=45/120, sessions=12, Mubit=on | providers=Codex:e1523/f45, Claude Code:e323/f15
+```
+
+- **imported** - Total events added to `.codaph/` mirror
+- **files** - Matched files / scanned files
+- **sessions** - Unique sessions imported
+- **Mubit** - `on` (uploaded), `off` (local-only), or `requested-unavailable` (failed)
+- **providers** - Per-provider breakdown (events/files)
+
+## Agent Provider History
+
+### Codex (OpenAI)
+
+**History Location:**
+- `~/.codex/sessions/` (SDK/CLI sessions)
+- `{project}/.codex/sessions/` (project-scoped)
+
+**File Format:** JSONL (one event per line)
+
+**Auto-detection:** Looks for `.codex/` marker directory
+
+### Claude Code (Anthropic)
+
+**History Location:**
+- `~/.claude/sessions/` (global)
+- `{project}/.claude/sessions/` (project-scoped)
+
+**File Format:** JSONL
+
+**Auto-detection:** Looks for `.claude/` marker directory
+
+### Gemini CLI (Google)
+
+**History Location:**
+- `~/.gemini/sessions/` (global)
+- `{project}/.gemini/sessions/` (project-scoped)
+
+**File Format:** JSONL
+
+**Auto-detection:** Looks for `.gemini/` marker directory
+
+## Worktree Support
+
+By default, `push` scans git worktrees for agent history:
+
+```bash
+# Main repo
+~/my-project/.codex/sessions/
+
+# Worktree 1
+~/worktrees/my-project-feature-a/.codex/sessions/
+
+# Worktree 2
+~/worktrees/my-project-bugfix/.codex/sessions/
+```
+
+Disable with `--no-worktrees`.
+
+## Incremental Push
+
+Push is **incremental** by default:
+- Deduplicates events based on `eventId`
+- Only imports new events not already in `.codaph/`
+- Safe to run multiple times
+
+Re-running `codaph push` after new agent sessions:
+```bash
+codaph push
+# Output: imported=23 (only new events since last push)
+```
+
+## Workflow
+
+### Initial Backfill
+
+```bash
+# After codaph init
+codaph push
+```
+
+### Periodic Re-push
+
+```bash
+# After accumulating new agent sessions
+codaph push
+# Only imports new events (incremental)
+```
+
+### Daily Workflow
+
+```bash
+# Don't use push for daily workflow
+# Use pull instead:
+codaph pull  # Fast cloud → local sync
+```
+
+## Troubleshooting
+
+### No Agent History Found
+
+```
+Push (local->cloud): No agent history for this repo (matched 0 of 120 local agent history files).
+```
+
+**Cause:** No agent session files matched the current repo.
+
+**Fix:**
+- Verify agent provider is configured
+- Check agent history directories exist
+- Run agent at least once to generate sessions
+
+### Provider Import Failed
+
+```
+Codex history import failed: Error reading sessions directory
+```
+
+**Fix:**
+- Check file permissions on `~/.codex/sessions/`
+- Verify agent history files are valid JSONL
+
+### Mubit Upload Failed
+
+```
+Mubit write failed: Authentication failed
+```
+
+**Fix:**
+```bash
+codaph setup --mubit-api-key mb_live_...
+# OR
+export MUBIT_API_KEY=mb_live_...
+```
+
+## Related Commands
+
+- [codaph pull](/cli/pull) - Daily cloud → local sync
+- [codaph status](/cli/status) - View push/pull status
+- [codaph sync](/cli/sync) - Legacy sync command

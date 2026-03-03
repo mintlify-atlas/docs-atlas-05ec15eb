@@ -1,0 +1,103 @@
+---
+title: 'codaph inspect'
+description: 'Inspect detailed session information and events'
+---
+
+## Usage
+
+```bash
+codaph inspect <session-id> [options]
+```
+
+Inspects detailed information for a captured agent session, including metadata, timeline events, and file changes.
+
+## Arguments
+
+<ParamField path="session-id" type="string" required>
+  The session ID to inspect.
+</ParamField>
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory path. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output results in JSON format.
+</ParamField>
+
+<ParamField path="--repo-id" type="string">
+  Repository ID. Auto-detected if not specified.
+</ParamField>
+
+<ParamField path="--show-payload" type="boolean" default="true">
+  Include full event payloads in output.
+</ParamField>
+
+## Examples
+
+### Inspect a session
+
+```bash
+codaph inspect ses_abc123
+```
+
+### Inspect with JSON output
+
+```bash
+codaph inspect ses_abc123 --json
+```
+
+### Inspect session in specific project
+
+```bash
+codaph inspect ses_abc123 --cwd /path/to/project
+```
+
+## Output Format
+
+The inspect command shows:
+
+- Session metadata (ID, actor, source, timestamps)
+- Event count and thread count
+- Timeline of events
+- File change summary
+
+### JSON Output Example
+
+```json
+{
+  "sessionId": "ses_abc123",
+  "repoId": "owner/repo",
+  "actorId": "developer",
+  "source": "codex_sdk",
+  "startedAt": "2026-03-01T10:00:00.000Z",
+  "lastActivityAt": "2026-03-01T10:45:00.000Z",
+  "eventCount": 156,
+  "threadCount": 3,
+  "events": [
+    {
+      "eventId": "evt_xyz789",
+      "eventType": "prompt",
+      "ts": "2026-03-01T10:00:00.000Z",
+      "payload": {
+        "content": "Fix the login bug"
+      }
+    }
+  ],
+  "files": [
+    {
+      "path": "src/auth/login.ts",
+      "editCount": 3,
+      "operation": "modified"
+    }
+  ]
+}
+```
+
+## Related Commands
+
+- [codaph sessions](/cli/sessions) - List all sessions
+- [codaph timeline](/cli/timeline) - View event timeline
+- [codaph diff](/cli/diff) - View file changes

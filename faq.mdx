@@ -1,0 +1,631 @@
+---
+title: "FAQ"
+description: "Frequently asked questions about Codaph"
+icon: "messages-question"
+---
+
+## General
+
+<AccordionGroup>
+  <Accordion title="What is Codaph?">
+    Codaph is a **project memory system** for AI coding agents. It captures, stores, and synchronizes agent sessions across:
+    
+    - **Local mirror**: Append-only JSONL store in `.codaph/` for deterministic timeline rendering
+    - **Mubit cloud**: Shared collaborative memory for cross-contributor context and semantic search
+    
+    Supported agents:
+    - **Codex** (OpenAI)
+    - **Claude Code** (Anthropic)
+    - **Gemini CLI** (Google)
+  </Accordion>
+
+  <Accordion title="Why do I need Codaph?">
+    **Without Codaph:**
+    - Agent sessions are scattered across local files
+    - No shared context between team members
+    - Can't query "what did the agent do last week?"
+    - Difficult to audit or review agent changes
+    
+    **With Codaph:**
+    - **Unified timeline**: All agent sessions in one place
+    - **Collaborative memory**: Team shares agent context via Mubit
+    - **Semantic search**: Query sessions by content, not just file name
+    - **Git-like workflow**: `push` local history, `pull` team context
+    - **Diffs**: See exactly what the agent changed
+  </Accordion>
+
+  <Accordion title="Is Codaph free?">
+    Codaph CLI is **open source** (check LICENSE file).
+    
+    **Mubit cloud** (collaborative memory backend) requires an API key:
+    - Get one from [console.mubit.ai](https://console.mubit.ai)
+    - Pricing varies (check Mubit website)
+    
+    **Local-only mode** is free:
+    ```bash
+    codaph push --local-only
+    codaph tui  # Local sessions only
+    ```
+  </Accordion>
+
+  <Accordion title="How does Codaph relate to Mubit?">
+    **Codaph** is the CLI/TUI for capturing agent sessions.
+    
+    **Mubit** is the cloud memory backend that provides:
+    - Shared project runs across contributors
+    - Semantic search and context retrieval
+    - Timeline synchronization
+    
+    **Architecture:**
+    ```
+    Agent → Codaph → Local Mirror (.codaph/)
+                   ↓
+                   → Mubit Cloud (shared memory)
+    ```
+    
+    You can use Codaph **without** Mubit (local-only), but you lose:
+    - Collaborative context
+    - Semantic search
+    - Cloud backups
+  </Accordion>
+</AccordionGroup>
+
+## Setup & Installation
+
+<AccordionGroup>
+  <Accordion title="How do I install Codaph?">
+    ```bash
+    npm install -g codaph
+    ```
+    
+    Verify installation:
+    ```bash
+    codaph --version
+    ```
+    
+    Then initialize your project:
+    ```bash
+    cd ~/my-project
+    codaph init
+    ```
+  </Accordion>
+
+  <Accordion title="What is codaph init doing?">
+    `codaph init` sets up Codaph for your project:
+    
+    1. **Creates** `.codaph/` directory (local mirror)
+    2. **Detects** agent providers (Codex, Claude, Gemini)
+    3. **Prompts** for Mubit API key (optional)
+    4. **Auto-detects** GitHub project ID and actor ID
+    5. **Installs git hooks** (optional):
+       - `post-commit`: Auto-pull after commits
+       - `post-push`: Auto-pull after pushes
+    6. **Installs agent hooks** (optional):
+       - `.codex/hooks/agent-complete`: Auto-sync after Codex runs
+    7. **Saves** project settings to `.codaph/project.json`
+    
+    **Flags:**
+    - `--yes`: Skip prompts, use defaults
+    - `--force`: Overwrite existing config
+    - `--no-auto-sync`: Skip hook installation
+    - `--providers codex,claude`: Explicitly select providers
+  </Accordion>
+
+  <Accordion title="Do I need a Mubit API key?">
+    **No** — Codaph works in local-only mode without Mubit.
+    
+    **However**, without Mubit you lose:
+    - Collaborative context across team members
+    - Cloud backup of agent sessions
+    - Semantic search via `codaph mubit query`
+    
+    **Get a key** from [console.mubit.ai](https://console.mubit.ai) and save it:
+    ```bash
+    codaph setup --mubit-api-key your-key-here
+    ```
+    
+    Or set as environment variable:
+    ```bash
+    export MUBIT_API_KEY=your-key-here
+    ```
+  </Accordion>
+
+  <Accordion title="Can I use Codaph in multiple projects?">
+    **Yes** — each project has its own `.codaph/` directory.
+    
+    **Global settings** (API keys, actor ID) are shared:
+    ```bash
+    ~/.codaph/settings.json
+    ```
+    
+    **Per-project settings** (providers, sync config):
+    ```bash
+    /path/to/project/.codaph/project.json
+    ```
+    
+    **Project registry** (list all Codaph projects):
+    ```bash
+    codaph projects list
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Capturing Sessions
+
+<AccordionGroup>
+  <Accordion title="How do I capture agent sessions?">
+    **Recommended workflow** (import history after running agents):
+    
+    ```bash
+    # 1. Run your agent normally
+    codex exec "fix the bug"
+    
+    # 2. Import session to Codaph
+    codaph push
+    ```
+    
+    **Alternative** (direct capture during agent run):
+    ```bash
+    codaph exec "fix the bug"  # Wraps codex exec --json
+    codaph run "fix the bug"   # Uses @openai/codex-sdk
+    ```
+    
+    See [Direct Capture](/advanced/direct-capture) for details.
+  </Accordion>
+
+  <Accordion title="What is codaph push?">
+    `codaph push` imports agent history from local directories to Codaph:
+    
+    **What it does:**
+    1. **Scans** agent marker directories (`.codex/`, `.claude/`, `~/.config/gemini/`)
+    2. **Reads** agent history files (JSON/JSONL)
+    3. **Parses** events and sessions
+    4. **Writes** to local mirror (`.codaph/`)
+    5. **Syncs** to Mubit cloud (if enabled)
+    6. **Deduplicates** events by ID
+    
+    **Flags:**
+    - `--providers codex,claude`: Select specific providers
+    - `--local-only`: Skip Mubit sync
+    - `--no-worktrees`: Don't scan git worktrees
+    
+    **Example:**
+    ```bash
+    codaph push
+    # Output: Synced 48 events from 3/12 agent history files (sessions: 3)
+    ```
+  </Accordion>
+
+  <Accordion title="Does Codaph slow down my agent?">
+    **No** — Codaph imports history **after** agents run, not during.
+    
+    **Direct capture** (`codaph run` / `codaph exec`) adds:
+    - Minimal latency (~5-10ms per event for local mirror write)
+    - Mubit writes are async and fail-open (don't block agent)
+    
+    **Recommended workflow** avoids any overhead:
+    ```bash
+    codex exec "..."   # Normal agent speed
+    codaph push        # Import after (runs in ~1-2 seconds)
+    ```
+  </Accordion>
+
+  <Accordion title="Can I capture sessions from multiple agents?">
+    **Yes** — Codaph supports multiple providers simultaneously:
+    
+    ```bash
+    codaph init --providers codex,claude,gemini
+    codaph push
+    ```
+    
+    **Supported providers:**
+    - **Codex** (OpenAI): `.codex/history/`
+    - **Claude Code** (Anthropic): `.claude/projects/*/history/`
+    - **Gemini CLI** (Google): `~/.config/gemini/history/`
+    
+    All sessions appear in unified timeline:
+    ```bash
+    codaph sessions
+    # Shows sessions from all providers
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Syncing & Collaboration
+
+<AccordionGroup>
+  <Accordion title="What is codaph pull?">
+    `codaph pull` syncs agent sessions from **Mubit cloud** to your **local mirror**.
+    
+    **Workflow:**
+    1. **Fetches** timeline from Mubit project run
+    2. **Parses** events from multiple sources:
+       - Main timeline (`codaph:<project>`)
+       - Prompt timeline (`codaph:<project>:prompt`)
+       - Session summaries (`codaph:<project>:session-summary`)
+       - Diffs (`codaph:<project>:diff`)
+    3. **Writes** events to local mirror (`.codaph/`)
+    4. **Deduplicates** by event ID
+    5. **Updates** sync state (`.codaph/mubit-remote-sync-state.json`)
+    
+    **Example:**
+    ```bash
+    codaph pull
+    # Output: Synced 148 remote events (12 new, 136 dedup)
+    ```
+  </Accordion>
+
+  <Accordion title="How do teammates share agent context?">
+    **Via Mubit project runs:**
+    
+    1. **Alice** runs agent and pushes:
+       ```bash
+       codex exec "add feature X"
+       codaph push
+       ```
+    
+    2. **Bob** pulls Alice's context:
+       ```bash
+       codaph pull
+       codaph sessions  # Sees Alice's session
+       ```
+    
+    3. **Bob** runs agent with Alice's context:
+       ```bash
+       codex exec "improve feature X"
+       codaph push
+       ```
+    
+    **Mubit run scope** (default: `project`):
+    - All team members write to `codaph:owner/repo`
+    - Shared timeline across contributors
+    - Semantic search spans all sessions
+  </Accordion>
+
+  <Accordion title="What is the difference between push and pull?">
+    | Command | Direction | Source | Destination |
+    |---------|-----------|--------|-------------|
+    | `codaph push` | Local → Cloud | Agent history files | Codaph mirror + Mubit |
+    | `codaph pull` | Cloud → Local | Mubit timeline | Codaph mirror |
+    
+    **Typical workflow:**
+    ```bash
+    # After running agents locally
+    codaph push
+    
+    # Fetch teammates' sessions
+    codaph pull
+    
+    # View combined timeline
+    codaph tui
+    ```
+  </Accordion>
+
+  <Accordion title="What is sync automation?">
+    **Sync automation** runs `codaph pull` automatically via git hooks:
+    
+    **Git hooks:**
+    - `post-commit`: Pull after each commit
+    - `post-push`: Pull after push to remote
+    
+    **Agent hooks:**
+    - `.codex/hooks/agent-complete`: Pull after Codex run
+    - `.claude/hooks/agent-complete`: Pull after Claude Code run
+    
+    **Enable during init:**
+    ```bash
+    codaph init  # Prompts for hook installation
+    ```
+    
+    **Or manually:**
+    ```bash
+    codaph init --force  # Reinstalls hooks
+    ```
+    
+    **Disable:**
+    ```bash
+    rm .git/hooks/post-commit
+    rm .git/hooks/post-push
+    ```
+    
+    See [Sync Automation](/guides/sync-automation) for details.
+  </Accordion>
+</AccordionGroup>
+
+## Advanced Features
+
+<AccordionGroup>
+  <Accordion title="What are git worktrees and how does Codaph handle them?">
+    **Git worktrees** let you check out multiple branches simultaneously:
+    
+    ```bash
+    git worktree add ../myapp-feature feature/auth
+    git worktree add ../myapp-hotfix hotfix/bug
+    ```
+    
+    **Codaph automatically detects worktrees** and imports agent history from all:
+    
+    ```bash
+    cd ~/myapp
+    codaph push
+    # Scans: ~/myapp, ~/myapp-feature, ~/myapp-hotfix
+    ```
+    
+    **Disable worktree scanning:**
+    ```bash
+    codaph push --no-worktrees
+    ```
+    
+    See [Worktree Support](/advanced/worktrees) for details.
+  </Accordion>
+
+  <Accordion title="What is codaph repair cloud?">
+    `codaph repair cloud` replays your **local mirror** to **Mubit cloud**.
+    
+    **Use when:**
+    - Cloud sync was interrupted
+    - Events missing from Mubit
+    - Changed project ID or run scope
+    
+    **What it does:**
+    1. Scans local `.codaph/sessions/`
+    2. Reads all events from JSONL files
+    3. Writes to Mubit with deduplication
+    4. Republishes shared artifacts (session summaries, diffs)
+    
+    **Example:**
+    ```bash
+    codaph repair cloud
+    # Output: backfill sessions=12 attempted=348 accepted=348
+    ```
+    
+    See [Repair Cloud](/advanced/repair-cloud) for details.
+  </Accordion>
+
+  <Accordion title="Can I run Codaph in CI/CD?">
+    **Yes** — use `--json` flag for machine-readable output:
+    
+    ```bash
+    codaph push --json
+    codaph pull --json
+    codaph status --json
+    ```
+    
+    **Example CI step:**
+    ```yaml
+    - name: Sync agent sessions
+      run: |
+        export MUBIT_API_KEY=${{ secrets.MUBIT_API_KEY }}
+        codaph pull
+        codaph push --providers codex
+      env:
+        MUBIT_API_KEY: ${{ secrets.MUBIT_API_KEY }}
+    ```
+    
+    **Non-interactive mode** (no prompts):
+    ```bash
+    codaph init --yes
+    codaph push --json
+    ```
+  </Accordion>
+
+  <Accordion title="What is the TUI?">
+    **TUI** (Text User Interface) is an interactive terminal viewer:
+    
+    ```bash
+    codaph tui
+    ```
+    
+    **Features:**
+    - **Session list**: Browse all captured sessions
+    - **Timeline view**: See event stream for a session
+    - **Diff view**: Review code changes
+    - **Keyboard navigation**: Arrow keys, vim bindings
+    - **Live updates**: Auto-refreshes on new sessions
+    
+    **Requirements:**
+    - Interactive terminal (no CI/headless)
+    - Minimum size: 80x24
+    - ANSI color support
+    
+    **Alternative (CLI):**
+    ```bash
+    codaph sessions
+    codaph timeline --session abc123
+    codaph diff --session abc123
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="How do I debug Codaph issues?">
+    **Start with diagnostics:**
+    ```bash
+    codaph doctor
+    ```
+    
+    This checks:
+    - Mubit API key
+    - Project configuration
+    - Sync automation status
+    - Recent sync errors
+    
+    **Check sync state:**
+    ```bash
+    codaph status
+    cat .codaph/mubit-remote-sync-state.json | jq
+    ```
+    
+    **View sync logs:**
+    ```bash
+    tail -f .codaph/sync-automation-log.jsonl
+    ```
+    
+    See [Troubleshooting](/troubleshooting) for common issues.
+  </Accordion>
+
+  <Accordion title="Why is Mubit disabled?">
+    **Error:** `Mubit is disabled. Set MUBIT_API_KEY...`
+    
+    **Cause:** No API key found.
+    
+    **Fix:**
+    ```bash
+    codaph setup --mubit-api-key your-key-here
+    # Or:
+    export MUBIT_API_KEY=your-key-here
+    ```
+    
+    **Verify:**
+    ```bash
+    codaph doctor
+    # Look for: "Mubit runtime: enabled"
+    ```
+  </Accordion>
+
+  <Accordion title="Why are no sessions appearing?">
+    **Check agent history exists:**
+    ```bash
+    ls .codex/history/
+    ls ~/.claude/projects/*/history/
+    ```
+    
+    **Try explicit provider:**
+    ```bash
+    codaph push --providers codex
+    ```
+    
+    **Check mirror:**
+    ```bash
+    ls .codaph/sessions/
+    ```
+    
+    **Pull from Mubit:**
+    ```bash
+    codaph pull
+    codaph sessions
+    ```
+  </Accordion>
+
+  <Accordion title="What if git hooks conflict with other tools?">
+    **Codaph hooks** call `codaph hooks run <hook>`, which:
+    1. Acquires sync lock
+    2. Runs `codaph pull` (if automation enabled)
+    3. Releases lock
+    
+    **Hook managers** (e.g., Husky) are detected automatically.
+    
+    **Manual hook integration:**
+    ```bash
+    # .git/hooks/post-commit
+    #!/bin/sh
+    
+    # Your other hooks
+    npm run lint-staged
+    
+    # Codaph hook
+    codaph hooks run post-commit --quiet || true
+    ```
+    
+    The `|| true` ensures Codaph errors don't block commits.
+  </Accordion>
+</AccordionGroup>
+
+## Architecture & Security
+
+<AccordionGroup>
+  <Accordion title="Where is my data stored?">
+    **Local mirror** (`.codaph/`):
+    - Append-only JSONL files
+    - Session metadata in `sessions/*/events.jsonl`
+    - Manifest in `manifest.json`
+    - Sparse indexes for performance
+    
+    **Mubit cloud** (if enabled):
+    - Events written to project runs
+    - Stored in Mubit infrastructure
+    - Subject to Mubit privacy policy
+    
+    **Settings:**
+    - Global: `~/.codaph/settings.json`
+    - Per-project: `.codaph/project.json`
+  </Accordion>
+
+  <Accordion title="Is my code sent to Mubit?">
+    **Yes**, if Mubit is enabled and you run `codaph push`.
+    
+    **What is sent:**
+    - Event payloads (prompts, responses, tool calls)
+    - Code snippets from diffs
+    - File paths (redacted by default)
+    
+    **What is NOT sent:**
+    - Full file contents (only diffs)
+    - Credentials (redacted via security module)
+    - Environment variables (redacted)
+    
+    **Redaction** (`src/lib/security.ts:26`):
+    - Strips secrets from payloads
+    - Removes common credential patterns
+    - Configurable via settings
+    
+    **Local-only mode:**
+    ```bash
+    codaph push --local-only
+    ```
+    
+    No data sent to Mubit.
+  </Accordion>
+
+  <Accordion title="What is the dual-store architecture?">
+    Codaph uses **two storage systems**:
+    
+    **1. Local JSONL mirror** (`.codaph/`):
+    - **Purpose**: Deterministic timeline/diff rendering
+    - **Format**: Append-only JSONL (one event per line)
+    - **Indexes**: Manifest, sparse indexes, eventId dedup
+    - **Always succeeds**: Writes never fail
+    
+    **2. Mubit cloud memory**:
+    - **Purpose**: Shared context, semantic search
+    - **Format**: Mubit API (events + artifacts)
+    - **Run scopes**: Project or session-level
+    - **Fail-open**: Errors don't block local writes
+    
+    **Event flow:**
+    ```
+    Agent → IngestPipeline → Mirror (local) + Mubit (cloud)
+    ```
+    
+    See [Architecture Overview](/development#architecture-overview) for details.
+  </Accordion>
+
+  <Accordion title="How does deduplication work?">
+    Events are deduplicated by **eventId** hash:
+    
+    ```typescript
+    eventId = sha256(
+      source + threadId + sequence + eventType + timestamp
+    ).slice(0, 24)
+    ```
+    
+    **Deduplication happens at:**
+    1. **Mirror write**: eventId index prevents duplicates locally
+    2. **Mubit write**: Mubit API deduplicates by eventId
+    3. **Pull**: Events already in mirror are skipped
+    
+    **Why high dedup counts are normal:**
+    - Multiple pulls without new remote events
+    - Repair cloud replaying existing events
+    - Team members pushing same sessions
+  </Accordion>
+</AccordionGroup>
+
+## Related
+
+- [Quickstart](/quickstart) — Get started in 5 minutes
+- [Troubleshooting](/troubleshooting) — Common issues and solutions
+- [Development](/development) — Architecture deep dive
+- [API Reference](/api-reference/cli) — Complete CLI documentation

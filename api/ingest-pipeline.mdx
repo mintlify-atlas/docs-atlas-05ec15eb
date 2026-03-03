@@ -1,0 +1,305 @@
+---
+title: 'IngestPipeline'
+description: 'Event normalization, redaction, and dual-store write orchestration'
+---
+
+## Overview
+
+The `IngestPipeline` class orchestrates event ingestion, handling redaction, normalization, deduplication, and writes to both local mirror and Mubit memory.
+
+## Class: IngestPipeline
+
+### Constructor
+
+```typescript
+constructor(
+  mirror: MirrorAppender,
+  options?: IngestPipelineOptions
+)
+```
+
+<ParamField path="mirror" type="MirrorAppender" required>
+  Local mirror storage (typically `JsonlMirror`)
+</ParamField>
+
+<ParamField path="options.memoryEngine" type="MemoryEngine" optional>
+  Memory backend (typically `MubitMemoryEngine`)
+</ParamField>
+
+<ParamField path="options.failOnMemoryError" type="boolean" default="false">
+  Throw on memory write errors (default: fail-open)
+</ParamField>
+
+<ParamField path="options.onMemoryError" type="(error: unknown, event: CapturedEventEnvelope) => void" optional>
+  Error handler for memory write failures
+</ParamField>
+
+<ParamField path="options.memoryWriteTimeoutMs" type="number" default="15000">
+  Timeout for individual memory writes (milliseconds)
+</ParamField>
+
+<ParamField path="options.memoryMaxConsecutiveErrors" type="number" default="3">
+  Max consecutive errors before opening circuit breaker
+</ParamField>
+
+<ParamField path="options.memoryWriteConcurrency" type="number" default="1">
+  Concurrent memory write tasks
+</ParamField>
+
+<ParamField path="options.memoryBatchSize" type="number" default="1">
+  Batch size for memory writes (requires `writeEventsBatch` support)
+</ParamField>
+
+<ParamField path="options.retryMemoryWriteOnLocalDedup" type="boolean" default="false">
+  Retry memory write even if event was deduplicated locally
+</ParamField>
+
+<ParamField path="options.defaultActorId" type="string | null" optional>
+  Default actor ID when not provided in context
+</ParamField>
+
+### Methods
+
+#### ingest
+
+Ingests an event with normalization and dual-store writes.
+
+```typescript
+async ingest(
+  eventType: string,
+  payload: Record<string, unknown>,
+  ctx: IngestContext
+): Promise<CapturedEventEnvelope>
+```
+
+<ParamField path="eventType" type="string" required>
+  Event type (e.g., "prompt.submitted", "item.completed")
+</ParamField>
+
+<ParamField path="payload" type="Record<string, unknown>" required>
+  Event payload (will be redacted automatically)
+</ParamField>
+
+<ParamField path="ctx" type="IngestContext" required>
+  Event context for normalization
+</ParamField>
+
+<ParamField path="ctx.source" type="AgentSource" required>
+  Event source
+</ParamField>
+
+<ParamField path="ctx.repoId" type="string" required>
+  Repository ID
+</ParamField>
+
+<ParamField path="ctx.sessionId" type="string" required>
+  Session ID
+</ParamField>
+
+<ParamField path="ctx.threadId" type="string | null" required>
+  Thread ID
+</ParamField>
+
+<ParamField path="ctx.sequence" type="number" required>
+  Sequence number within session
+</ParamField>
+
+<ParamField path="ctx.actorId" type="string | null" optional>
+  Actor ID (falls back to `defaultActorId`)
+</ParamField>
+
+<ParamField path="ctx.eventId" type="string" optional>
+  Explicit event ID (auto-generated if not provided)
+</ParamField>
+
+<ParamField path="ctx.ts" type="string" optional>
+  Explicit timestamp (defaults to current time)
+</ParamField>
+
+**Returns:** The normalized and ingested `CapturedEventEnvelope`
+
+#### ingestRawLine
+
+Ingests a raw JSONL line to session's raw log.
+
+```typescript
+async ingestRawLine(
+  sessionId: string,
+  line: string
+): Promise<void>
+```
+
+<ParamField path="sessionId" type="string" required>
+  Session ID
+</ParamField>
+
+<ParamField path="line" type="string" required>
+  Raw JSONL line
+</ParamField>
+
+#### flush
+
+Flushes all pending writes to mirror and memory.
+
+```typescript
+async flush(): Promise<void>
+```
+
+## Ingestion Pipeline Flow
+
+```mermaid
+graph TD
+    A[Raw Event] --> B[Redact Sensitive Data]
+    B --> C[Create Canonical Event]
+    C --> D[Mirror Append]
+    D --> E{Deduplicated?}
+    E -->|No| F[Enqueue Memory Write]
+    E -->|Yes| G{Retry on Dedup?}
+    G -->|Yes| F
+    G -->|No| H[Return Event]
+    F --> H
+```
+
+### Redaction
+
+The pipeline automatically redacts sensitive data:
+
+- API keys and tokens
+- SSH keys
+- AWS credentials
+- Generic secrets patterns
+
+See `src/lib/redactor.ts` for full redaction logic.
+
+### Deduplication
+
+Events are deduplicated at two levels:
+
+1. **Mirror level**: Based on `eventId` (deterministic hash)
+2. **Memory level**: Optional retry on local dedup via `retryMemoryWriteOnLocalDedup`
+
+### Circuit Breaker
+
+After `memoryMaxConsecutiveErrors` consecutive memory write failures, the circuit opens:
+
+- Local mirror writes continue
+- Memory writes are skipped
+- Circuit auto-closes on successful write
+
+## Usage Example
+
+### Basic Usage
+
+```typescript
+import { IngestPipeline } from './lib/ingest-pipeline';
+import { JsonlMirror } from './lib/mirror-jsonl';
+import { MubitMemoryEngine } from './lib/memory-mubit';
+
+const mirror = new JsonlMirror('.codaph', {
+  indexWriteMode: 'batch',
+  autoFlushEveryEvents: 50,
+});
+
+const memory = new MubitMemoryEngine({
+  apiKey: process.env.MUBIT_API_KEY,
+  runScope: 'project',
+});
+
+const pipeline = new IngestPipeline(mirror, {
+  memoryEngine: memory,
+  memoryWriteConcurrency: 4,
+  memoryBatchSize: 20,
+  memoryWriteTimeoutMs: 30000,
+  onMemoryError: (error, event) => {
+    console.warn('Mubit write failed:', error);
+  },
+});
+
+const event = await pipeline.ingest(
+  'prompt.submitted',
+  {
+    prompt: 'Fix authentication bug',
+    model: 'gpt-4',
+  },
+  {
+    source: 'codex_sdk',
+    repoId: 'abc123',
+    sessionId: 'session-1',
+    threadId: 'thread-1',
+    sequence: 1,
+  }
+);
+
+await pipeline.flush();
+```
+
+### High-Throughput Configuration
+
+For history imports with thousands of events:
+
+```typescript
+const pipeline = new IngestPipeline(mirror, {
+  memoryEngine: memory,
+  memoryWriteConcurrency: 8,
+  memoryBatchSize: 50,
+  memoryWriteTimeoutMs: 60000,
+  memoryMaxConsecutiveErrors: 5,
+});
+
+for (const event of historicalEvents) {
+  await pipeline.ingest(event.type, event.payload, event.context);
+}
+
+await pipeline.flush();
+```
+
+### Error Handling
+
+```typescript
+const pipeline = new IngestPipeline(mirror, {
+  memoryEngine: memory,
+  failOnMemoryError: false, // Fail-open (default)
+  onMemoryError: (error, event) => {
+    logger.error('Memory write failed', {
+      error,
+      eventId: event.eventId,
+      sessionId: event.sessionId,
+    });
+  },
+});
+```
+
+## Performance Tuning
+
+### Concurrency
+
+Increase concurrent memory writes for better throughput:
+
+```typescript
+memoryWriteConcurrency: 8  // 8 parallel Mubit writes
+```
+
+### Batching
+
+Enable batch writes (requires memory engine support):
+
+```typescript
+memoryBatchSize: 50  // Group 50 events per Mubit request
+```
+
+### Timeouts
+
+Adjust timeout based on batch size:
+
+```typescript
+memoryWriteTimeoutMs: 60000  // 60 seconds for large batches
+```
+
+## Testing
+
+For testing, you can disable memory writes:
+
+```typescript
+const pipeline = new IngestPipeline(mirror);
+// No memory engine = mirror-only writes
+```

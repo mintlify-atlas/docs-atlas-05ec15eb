@@ -1,0 +1,562 @@
+---
+title: MCP Server Setup
+description: Set up Codaph MCP server for Claude Code integration
+---
+
+## Overview
+
+Codaph provides a Model Context Protocol (MCP) server that exposes Codaph project data to Claude Code and other MCP-compatible clients.
+
+The MCP server runs over stdio and provides tools for:
+- Listing Codaph projects
+- Querying project status
+- Browsing sessions and contributors
+- Reading timeline events
+- Getting diff summaries
+
+## Quick Setup (Recommended)
+
+For personal use, user-scope configuration is recommended:
+
+```bash
+codaph mcp setup claude --scope user --run
+```
+
+This command:
+1. Generates the correct `claude mcp add` command
+2. Executes it immediately with `--run`
+3. Adds Codaph to `~/.claude.json` (user scope)
+
+**Why user scope?** One setup works across all repos. Codaph MCP tools accept `cwd` or `project_path` parameters to target specific projects.
+
+## Manual Setup
+
+<Steps>
+### Get Setup Command
+
+```bash
+codaph mcp setup claude --scope user
+```
+
+Output:
+```
+Recommended command:
+  claude mcp add codaph codaph mcp
+
+Tip: add `--run` to execute it for you
+Why user scope: one setup works across repos
+```
+
+### Execute Command
+
+```bash
+codaph mcp setup claude --scope user --run
+# Or copy/paste the command:
+claude mcp add codaph codaph mcp
+```
+
+### Verify Installation
+
+Check `~/.claude.json`:
+
+```json
+{
+  "mcpServers": {
+    "codaph": {
+      "type": "stdio",
+      "command": "codaph",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+</Steps>
+
+## Project-Scope Setup
+
+For team/shared configurations, use project scope:
+
+```bash
+codaph mcp setup claude --scope project --cwd /path/to/repo
+```
+
+This creates `.mcp.json` in the project root. Share it via git:
+
+```json
+{
+  "mcpServers": {
+    "codaph": {
+      "type": "stdio",
+      "command": "codaph",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+<Note>
+`codaph init` also writes a template at `.codaph/mcp/claude-code.json` for manual merging.
+</Note>
+
+## Available MCP Tools
+
+From `src/mcp-server.ts:197-451`:
+
+### Project Management
+
+<Accordion title="codaph_projects_list">
+**Description**: List Codaph projects in the local registry with saved provider/automation settings.
+
+**Input**: None
+
+**Output**:
+```json
+{
+  "count": 2,
+  "lastProjectPath": "/home/user/project",
+  "projects": [
+    {
+      "cwd": "/home/user/project",
+      "repoId": "owner/repo",
+      "initialized": true,
+      "exists": true,
+      "isLast": true,
+      "mubitProjectId": "owner/repo",
+      "mubitRunScope": "project",
+      "agentProviders": ["codex", "claude-code"],
+      "automation": { "enabled": true, "gitPostCommit": true }
+    }
+  ]
+}
+```
+</Accordion>
+
+<Accordion title="codaph_projects_add">
+**Description**: Add a project path to the Codaph local project registry and set it as current.
+
+**Input**:
+```json
+{
+  "path": "/absolute/or/relative/path"
+}
+```
+
+**Output**:
+```json
+{
+  "addedPath": "/home/user/project",
+  "count": 3,
+  "lastProjectPath": "/home/user/project",
+  "projects": ["/home/user/project", ...]
+}
+```
+</Accordion>
+
+<Accordion title="codaph_projects_set_last">
+**Description**: Set the current/last project used by Codaph MCP tool defaults.
+
+**Input**:
+```json
+{
+  "path": "/path/to/project"
+}
+```
+
+**Output**:
+```json
+{
+  "lastProjectPath": "/path/to/project",
+  "projects": [...]
+}
+```
+</Accordion>
+
+### Status & Sync
+
+<Accordion title="codaph_status">
+**Description**: Return Codaph sync/automation status for a project (same data as `codaph status --json`).
+
+**Input**:
+```json
+{
+  "cwd": "/path/to/project",  // optional
+  "repoId": "owner/repo"       // optional
+}
+```
+
+**Output**:
+```json
+{
+  "cwd": "/home/user/project",
+  "repoId": "owner/repo",
+  "agentProviders": ["codex"],
+  "automation": {
+    "enabled": true,
+    "gitPostCommit": true,
+    "agentComplete": true
+  },
+  "localPush": {
+    "lastSuccessAt": "2026-03-03T10:00:00.000Z",
+    "lastImportedEvents": 42
+  },
+  "remote": {
+    "lastSuccessAt": "2026-03-03T10:05:00.000Z",
+    "receivedTimelineCount": 100
+  }
+}
+```
+</Accordion>
+
+### Session Browsing
+
+<Accordion title="codaph_sessions_list">
+**Description**: List captured sessions from the local Codaph mirror for a project/repo.
+
+**Input**:
+```json
+{
+  "cwd": "/path/to/project",  // optional
+  "limit": 200                 // optional, max 5000
+}
+```
+
+**Output**:
+```json
+{
+  "cwd": "/home/user/project",
+  "repoId": "owner/repo",
+  "total": 15,
+  "sessions": [
+    {
+      "sessionId": "abc123...",
+      "from": "2026-03-03T09:00:00.000Z",
+      "to": "2026-03-03T09:30:00.000Z",
+      "eventCount": 42,
+      "threadCount": 1
+    }
+  ],
+  "truncated": false
+}
+```
+</Accordion>
+
+<Accordion title="codaph_contributors_list">
+**Description**: List contributors/actors in the local Codaph mirror, optionally filtered to a session.
+
+**Input**:
+```json
+{
+  "cwd": "/path/to/project",      // optional
+  "sessionId": "abc123...",        // optional
+  "limit": 200                     // optional
+}
+```
+
+**Output**:
+```json
+{
+  "repoId": "owner/repo",
+  "sessionId": "abc123...",
+  "total": 3,
+  "contributors": [
+    {
+      "actorId": "alice",
+      "eventCount": 20
+    }
+  ]
+}
+```
+</Accordion>
+
+### Timeline & Events
+
+<Accordion title="codaph_timeline_get">
+**Description**: Read timeline events from the local Codaph mirror (supports repo/session/thread/actor/time filters).
+
+**Input**:
+```json
+{
+  "cwd": "/path/to/project",           // optional
+  "sessionId": "abc123...",             // optional filter
+  "threadId": "thread-1",               // optional filter
+  "actorId": "alice",                   // optional filter
+  "from": "2026-03-03T09:00:00.000Z",   // optional ISO timestamp
+  "to": "2026-03-03T10:00:00.000Z",     // optional ISO timestamp
+  "itemType": "prompt.submitted",       // optional filter
+  "offset": 0,                          // optional pagination
+  "limit": 200,                         // optional, max 1000
+  "includePayload": true                // optional, default true
+}
+```
+
+**Output**:
+```json
+{
+  "repoId": "owner/repo",
+  "filter": { "sessionId": "abc123..." },
+  "offset": 0,
+  "limit": 200,
+  "total": 42,
+  "returned": 42,
+  "truncated": false,
+  "events": [
+    {
+      "eventId": "evt_...",
+      "source": "codex_sdk",
+      "repoId": "owner/repo",
+      "actorId": "alice",
+      "sessionId": "abc123...",
+      "threadId": "thread-1",
+      "ts": "2026-03-03T09:15:00.000Z",
+      "eventType": "prompt.submitted",
+      "payload": { "item": { "text": "add tests" } }
+    }
+  ]
+}
+```
+</Accordion>
+
+### Diff & Changes
+
+<Accordion title="codaph_diff_summary">
+**Description**: Summarize file changes for a Codaph session from the local mirror.
+
+**Input**:
+```json
+{
+  "sessionId": "abc123...",          // required
+  "cwd": "/path/to/project",         // optional
+  "pathFilter": "src/"               // optional
+}
+```
+
+**Output**:
+```json
+{
+  "repoId": "owner/repo",
+  "sessionId": "abc123...",
+  "pathFilter": "src/",
+  "count": 5,
+  "files": [
+    {
+      "path": "src/auth.ts",
+      "kinds": ["update"],
+      "occurrences": 3
+    }
+  ]
+}
+```
+</Accordion>
+
+## Tool Usage Patterns
+
+<Steps>
+### Discover Projects
+
+```javascript
+// List all Codaph projects
+const projects = await codaph_projects_list();
+
+// Add current working directory
+const added = await codaph_projects_add({ path: process.cwd() });
+
+// Set active project
+const updated = await codaph_projects_set_last({ path: "/path/to/project" });
+```
+
+### Check Project Status
+
+```javascript
+// Get status for current project
+const status = await codaph_status({ cwd: "/path/to/project" });
+
+// List recent sessions
+const sessions = await codaph_sessions_list({ 
+  cwd: "/path/to/project",
+  limit: 10 
+});
+```
+
+### Analyze Session
+
+```javascript
+// Get session timeline
+const timeline = await codaph_timeline_get({
+  sessionId: "abc123...",
+  limit: 500
+});
+
+// Get file changes
+const diff = await codaph_diff_summary({
+  sessionId: "abc123...",
+  pathFilter: "src/"
+});
+
+// List contributors
+const contributors = await codaph_contributors_list({
+  sessionId: "abc123..."
+});
+```
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+<Accordion title="MCP Server Not Found">
+**Error**: `command not found: codaph`
+
+**Fix**:
+1. Ensure Codaph is installed globally: `npm i -g @codaph/codaph`
+2. Or use absolute path in `.claude.json`:
+   ```json
+   {
+     "command": "/path/to/codaph",
+     "args": ["mcp"]
+   }
+   ```
+3. For Bun source installs:
+   ```json
+   {
+     "command": "bun",
+     "args": ["--cwd", "/path/to/codaph", "run", "cli", "mcp"]
+   }
+   ```
+</Accordion>
+
+<Accordion title="No Projects Found">
+**Issue**: MCP tools return empty project list.
+
+**Fix**:
+1. Run `codaph init` in your project directory first
+2. Or use `codaph_projects_add` tool with `cwd` parameter
+3. Check registry: `codaph projects list`
+</Accordion>
+
+<Accordion title="Permission Denied">
+**Error**: `EACCES: permission denied`
+
+**Fix**:
+1. Ensure Codaph binary is executable: `chmod +x $(which codaph)`
+2. Check `.codaph/` directory permissions
+3. Verify Claude Code has read access to project directory
+</Accordion>
+
+<Accordion title="Invalid JSON Response">
+**Issue**: MCP client shows parse errors.
+
+**Cause**: Codaph MCP server supports both framed (Content-Length) and plain JSON stdio.
+
+**Fix**: Most clients auto-detect. If issues persist:
+1. Check Claude Code version supports MCP 2024-11-05 protocol
+2. Verify no extra output in stdio (check `CODAPH_DEBUG` env var is unset)
+3. Test MCP server directly: `echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | codaph mcp`
+</Accordion>
+</AccordionGroup>
+
+## Advanced Configuration
+
+### Custom MCP Server Args
+
+Pass `--cwd` to default all tools to a specific project:
+
+```json
+{
+  "mcpServers": {
+    "codaph-myproject": {
+      "type": "stdio",
+      "command": "codaph",
+      "args": ["mcp", "--cwd", "/path/to/myproject"]
+    }
+  }
+}
+```
+
+### Multiple Projects
+
+Register multiple Codaph servers for different projects:
+
+```json
+{
+  "mcpServers": {
+    "codaph": {
+      "type": "stdio",
+      "command": "codaph",
+      "args": ["mcp"]
+    },
+    "codaph-work": {
+      "type": "stdio",
+      "command": "codaph",
+      "args": ["mcp", "--cwd", "/work/monorepo"]
+    }
+  }
+}
+```
+
+### Debug Mode
+
+Enable debug logging:
+
+```bash
+CODAPH_DEBUG=1 codaph mcp
+```
+
+Or in `.claude.json`:
+
+```json
+{
+  "mcpServers": {
+    "codaph": {
+      "type": "stdio",
+      "command": "codaph",
+      "args": ["mcp"],
+      "env": {
+        "CODAPH_DEBUG": "1"
+      }
+    }
+  }
+}
+```
+
+## Protocol Details
+
+From `src/mcp-server.ts:14-835`:
+
+- **Protocol Version**: `2024-11-05`
+- **Transport**: stdio (supports both Content-Length framing and line-delimited JSON)
+- **Capabilities**: tools only (no resources or prompts)
+- **Server Info**:
+  - Name: `codaph`
+  - Version: from `package.json`
+  - Instructions: "Codaph MCP exposes local Codaph project registry, status, sessions, timeline, and diff summaries. Pass `cwd` or `project_path` to target a repo."
+
+### Tool Result Format
+
+All tools return:
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "JSON string (truncated if > 64KB)"
+    }
+  ],
+  "structuredContent": { /* full structured data */ }
+}
+```
+
+### Error Handling
+
+Errors return `isError: true`:
+
+```json
+{
+  "isError": true,
+  "content": [
+    {
+      "type": "text",
+      "text": "Error message"
+    }
+  ]
+}
+```

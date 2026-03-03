@@ -1,0 +1,211 @@
+---
+title: "Introduction to Codaph"
+description: "Terminal-first coding agent activity inspector with Mubit-backed collaborative memory"
+---
+
+## What is Codaph?
+
+Codaph is a terminal-first CLI/TUI for inspecting coding-agent activity with shared Mubit-backed memory. When you're working with AI coding agents like Codex, Claude Code, or Gemini CLI, Codaph helps you understand the story behind your code changes.
+
+<Card title="The Problem" icon="question">
+  With agentic coding tools, teams ship faster than ever but lose track of the story. **Who prompted this?** **Why did the agent make that change?** Without context, onboarding new engineers or understanding past decisions becomes difficult.
+</Card>
+
+<Card title="The Solution" icon="lightbulb">
+  Codaph bridges the gap by capturing agent sessions, prompts, thoughts, and diffs in a local mirror and syncing them to Mubit for shared collaborative memory. Your team gets a VCS for the code story while agents handle the implementation.
+</Card>
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Multi-Agent Support" icon="robot">
+    Works with **Codex** (OpenAI), **Claude Code** (Anthropic), and **Gemini CLI** (Google). Detect and sync multiple agents automatically.
+  </Card>
+  
+  <Card title="Terminal UI" icon="terminal">
+    Browse sessions, prompts, thoughts, and file diffs in a powerful TUI. No browser required - stay in your terminal workflow.
+  </Card>
+  
+  <Card title="Mubit Memory" icon="brain">
+    Shared cloud memory and semantic query powered by Mubit. Query across sessions with `codaph mubit query "what changed in auth?"`
+  </Card>
+  
+  <Card title="Automatic Sync" icon="arrows-rotate">
+    Git hooks and agent-complete hooks trigger automatic syncs. Push to Mubit on commit, pull cloud activity on sync.
+  </Card>
+  
+  <Card title="Local-First" icon="database">
+    Append-only JSONL mirror under `.codaph/` for deterministic timeline rendering. Works offline, syncs when ready.
+  </Card>
+  
+  <Card title="MCP Integration" icon="plug">
+    Expose Codaph data to Claude Code via MCP. Agents can inspect sessions, timelines, and diffs programmatically.
+  </Card>
+</CardGroup>
+
+## Architecture Overview
+
+Codaph uses a **dual-store architecture**:
+
+<Steps>
+  <Step title="Local JSONL Mirror">
+    Append-only event store under `.codaph/` for deterministic timeline/diff rendering. Always available, works offline.
+  </Step>
+  
+  <Step title="Mubit Cloud Memory">
+    Shared collaborative backend for cross-contributor context and semantic query. Enables team collaboration and AI-powered insights.
+  </Step>
+  
+  <Step title="Query & Visualization">
+    QueryService reads the local mirror for sessions, timelines, and diffs. TUI/CLI render from mirror; Mubit handles semantic Q&A.
+  </Step>
+</Steps>
+
+<Info>
+  **Core Pipeline Flow:** Agent Events → IngestPipeline → MirrorAppend + MubitMemoryWrite → QueryService/TUI
+</Info>
+
+## Supported Agent Providers
+
+<Tabs>
+  <Tab title="Codex (OpenAI)">
+    - Live SDK streaming via `adapter-codex-sdk.ts`
+    - JSON exec output via `adapter-codex-exec.ts`
+    - History import from `.codex/` directory
+    - Marker directory: `.codex/`
+  </Tab>
+  
+  <Tab title="Claude Code (Anthropic)">
+    - History import from `.claude/` directory
+    - Agent-complete hook support
+    - Marker directory: `.claude/`
+  </Tab>
+  
+  <Tab title="Gemini CLI (Google)">
+    - History import from `.gemini/` directory
+    - Agent-complete hook support
+    - Marker directory: `.gemini/`
+  </Tab>
+</Tabs>
+
+## Use Cases
+
+<AccordionGroup>
+  <Accordion title="Team Collaboration">
+    When multiple engineers work in parallel with various coding agents, Codaph provides a shared view of who prompted what and why. Everyone syncs to the same Mubit project for unified context.
+  </Accordion>
+  
+  <Accordion title="Onboarding">
+    New team members can query Mubit to understand past decisions: `codaph mubit query "why did we refactor auth?"`
+    
+    The semantic layer helps avoid cold-start problems when joining a project mid-development.
+  </Accordion>
+  
+  <Accordion title="Code Review">
+    Browse agent sessions in the TUI to see prompts, reasoning, and diffs. Understand not just what changed, but why the agent made those choices.
+  </Accordion>
+  
+  <Accordion title="Historical Analysis">
+    Backfill local agent history with `codaph import` to analyze patterns across months of development. Track how agents evolved your codebase over time.
+  </Accordion>
+</AccordionGroup>
+
+## Why Mubit?
+
+<Card title="Semantic Layer for Your Code" icon="layer-group">
+  Mubit provides the semantic memory layer that makes Codaph collaborative:
+  
+  - **Shared context** across team members
+  - **Semantic query** beyond grep/text search
+  - **Project-scoped runs** for unified team memory
+  - **Actor tracking** to attribute changes
+  - **Timeline sync** for distributed teams
+</Card>
+
+Without Mubit, Codaph works as a local-only inspector. With Mubit, it becomes a team collaboration platform.
+
+<Note>
+  Get your Mubit API key from [console.mubit.ai](https://console.mubit.ai) to enable cloud sync and shared memory.
+</Note>
+
+## Getting Started
+
+<CardGroup cols={2}>
+  <Card
+    title="Installation"
+    icon="download"
+    href="/installation"
+  >
+    Install Codaph via npm, npx, or from source with bun.
+  </Card>
+  
+  <Card
+    title="Quickstart Guide"
+    icon="rocket"
+    href="/quickstart"
+  >
+    Get from zero to your first working sync and TUI session in minutes.
+  </Card>
+  
+  <Card
+    title="CLI Reference"
+    icon="terminal"
+    href="/cli/overview"
+  >
+    Complete command reference for all Codaph CLI operations.
+  </Card>
+  
+  <Card
+    title="TUI Guide"
+    icon="keyboard"
+    href="/guides/tui"
+  >
+    Learn keyboard shortcuts and navigation in the terminal UI.
+  </Card>
+</CardGroup>
+
+## System Requirements
+
+- **Node.js** 18 or higher
+- **Git** (for auto-detection of project metadata)
+- **Mubit API key** (for cloud sync and shared memory)
+- **Coding agent CLI** (Codex, Claude Code, or Gemini CLI)
+- **OpenAI API key** (optional, for enhanced query/chat)
+
+<Warning>
+  Codaph is in beta and can break. Be mindful when using in production environments.
+</Warning>
+
+## Community & Support
+
+<CardGroup cols={2}>
+  <Card title="GitHub Repository" icon="github" href="https://github.com/mubit-ai/codaph">
+    Star the repo, report issues, and contribute code.
+  </Card>
+  
+  <Card title="Mubit Console" icon="browser" href="https://console.mubit.ai">
+    Create your Mubit API key and manage projects.
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<Steps>
+  <Step title="Install Codaph">
+    Choose your installation method: npm, npx, or from source.
+    
+    [Installation Guide →](/installation)
+  </Step>
+  
+  <Step title="Follow the Quickstart">
+    Get your Mubit API key, run `codaph init`, and open the TUI.
+    
+    [Quickstart →](/quickstart)
+  </Step>
+  
+  <Step title="Set up MCP (Optional)">
+    Connect Claude Code via MCP for programmatic access to Codaph data.
+    
+    [MCP Setup →](/guides/mcp-setup)
+  </Step>
+</Steps>

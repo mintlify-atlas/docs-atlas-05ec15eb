@@ -1,0 +1,485 @@
+---
+title: Sync Automation
+description: Git hooks, agent-complete hooks, and automatic sync triggers
+---
+
+## Overview
+
+Codeph can automatically sync your local mirror and Mubit cloud memory using:
+
+- **Git hooks** - Trigger sync after commits and pushes
+- **Agent-complete hooks** - Trigger sync when agents finish tasks
+- **Auto-pull on TUI** - Warm the TUI with latest cloud data on open
+
+From `src/sync-automation.ts`, automation reduces manual `codaph sync` commands while keeping your timeline fresh.
+
+## Git Hooks
+
+### Post-Commit Hook
+
+Installed in `.git/hooks/post-commit`, runs after every `git commit`:
+
+```bash
+#!/bin/sh
+# .git/hooks/post-commit (installed by codaph init)
+codaph hooks run post-commit --quiet
+```
+
+Triggers a background sync to capture the repo state:
+
+```typescript
+// From src/sync-automation.ts:284
+async function runGitPostCommitHook(cwd: string) {
+  const lock = await acquireSyncLock(cwd);
+  try {
+    await markPendingSyncTrigger(cwd, repoId, 'post-commit');
+    await runSyncWorkflow(cwd, 'post-commit', settings);
+  } finally {
+    await releaseSyncLock(cwd, lock);
+  }
+}
+```
+
+<Info>
+Post-commit hooks capture git status snapshots for agent context.
+</Info>
+
+### Post-Push Hook
+
+Installed in `.git/hooks/post-push`, runs after `git push`:
+
+```bash
+#!/bin/sh
+# .git/hooks/post-push (installed by codaph init)
+codaph hooks run post-push --quiet
+```
+
+Triggers sync and uploads to Mubit cloud.
+
+## Agent-Complete Hooks
+
+### Overview
+
+Agent-complete hooks trigger sync when coding agents finish tasks. Different agents have different hook mechanisms:
+
+<Tabs>
+  <Tab title="Codex">
+    **Hook**: `.codex/hooks/agent-complete`
+
+    Codex runs this hook after completing a run:
+
+    ```bash
+    #!/bin/sh
+    # .codex/hooks/agent-complete
+    codaph hooks run agent-complete --provider codex --quiet
+    ```
+
+    Installed by `codaph init` when Codex is detected.
+  </Tab>
+  <Tab title="Claude Code">
+    **Hook**: `.claude/hooks/agent-complete`
+
+    Claude Code hook (future support):
+
+    ```bash
+    #!/bin/sh
+    # .claude/hooks/agent-complete
+    codaph hooks run agent-complete --provider claude-code --quiet
+    ```
+
+    <Note>
+    Claude Code hook support is experimental. Check agent provider docs for current status.
+    </Note>
+  </Tab>
+  <Tab title="Gemini CLI">
+    **Hook**: `.gemini/hooks/agent-complete`
+
+    Gemini CLI hook (future support):
+
+    ```bash
+    #!/bin/sh
+    # .gemini/hooks/agent-complete
+    codaph hooks run agent-complete --provider gemini --quiet
+    ```
+  </Tab>
+</Tabs>
+
+### Installation
+
+Hooks are installed during `codaph init`:
+
+```typescript
+// From src/sync-automation.ts:418-468
+async function installProviderAgentCompleteHookBestEffort(
+  provider: AgentProviderId,
+  cwd: string,
+  hookCommands: string[]
+) {
+  const markerDir = agentProviderMarkerDir(provider);
+  const hookDir = join(cwd, markerDir, 'hooks');
+  const hookPath = join(hookDir, 'agent-complete');
+  
+  await mkdir(hookDir, { recursive: true });
+  await writeFile(hookPath, `#!/bin/sh\n${hookCommands.join('\n')}\n`, {
+    mode: 0o755
+  });
+}
+```
+
+<Warning>
+Agent-complete hooks require agents to support hook execution. Verify support with `codaph doctor`.
+</Warning>
+
+## Sync Lock
+
+From `src/sync-automation.ts:113-177`, Codaph prevents concurrent sync operations:
+
+```typescript
+interface SyncLock {
+  acquired: boolean;
+  pid: number;
+  ts: string;
+  trigger: SyncTriggerSource;
+}
+```
+
+**Lock file**: `.codaph/sync-lock.json`
+
+```json
+{
+  "acquired": true,
+  "pid": 12345,
+  "ts": "2024-03-01T10:00:00Z",
+  "trigger": "post-commit"
+}
+```
+
+Stale locks (older than 5 minutes) are automatically released.
+
+## Sync Automation Settings
+
+From `src/settings-store.ts`, automation is configured per-project:
+
+```typescript
+interface SyncAutomationSettings {
+  enabled: boolean;                   // Master switch
+  gitPostCommit: boolean;             // Enable post-commit hook
+  gitPostPush: boolean;               // Enable post-push hook (future)
+  agentComplete: boolean;             // Enable agent-complete hooks
+  agentCompleteProviders: AgentProviderId[];  // Which agents to hook
+  autoWarmTuiOnOpen: boolean;         // Auto-pull when TUI opens
+  autoPullOnSync: boolean;            // Pull cloud data during sync
+  remotePullCooldownSec: number;      // Minimum seconds between pulls
+}
+```
+
+### Default Configuration
+
+```typescript
+const defaults: SyncAutomationSettings = {
+  enabled: true,
+  gitPostCommit: true,
+  gitPostPush: false,
+  agentComplete: true,
+  agentCompleteProviders: [],  // Auto-detected during init
+  autoWarmTuiOnOpen: true,
+  autoPullOnSync: true,
+  remotePullCooldownSec: 30
+};
+```
+
+### Configuration Examples
+
+<Tabs>
+  <Tab title="Enable all automation">
+    ```bash
+    codaph init --yes
+    # Enables git hooks and agent-complete hooks for detected providers
+    ```
+  </Tab>
+  <Tab title="Disable automation">
+    ```bash
+    codaph init --no-auto-sync
+    # Skips hook installation, manual sync only
+    ```
+  </Tab>
+  <Tab title="Selective agent hooks">
+    ```bash
+    codaph init --agent-hooks codex,claude-code
+    # Only install hooks for Codex and Claude Code
+    ```
+  </Tab>
+  <Tab title="Manual configuration">
+    Edit `.codaph/project.json`:
+
+    ```json
+    {
+      "syncAutomation": {
+        "enabled": true,
+        "gitPostCommit": true,
+        "agentComplete": true,
+        "agentCompleteProviders": ["codex"],
+        "autoWarmTuiOnOpen": false,
+        "remotePullCooldownSec": 60
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Cooldown Behavior
+
+From `src/sync-automation.ts:230-262`, Codaph rate-limits cloud pulls:
+
+```typescript
+function shouldRunRemotePullNow(
+  lastPullAt: string | null,
+  cooldownSec: number
+): boolean {
+  if (!lastPullAt) {
+    return true;  // Never pulled before
+  }
+  
+  const lastPullMs = Date.parse(lastPullAt);
+  const nowMs = Date.now();
+  const elapsedMs = nowMs - lastPullMs;
+  const cooldownMs = cooldownSec * 1000;
+  
+  return elapsedMs >= cooldownMs;
+}
+```
+
+**Default cooldown**: 30 seconds
+
+This prevents excessive Mubit API calls during rapid git operations.
+
+<Info>
+Manual `codaph pull` bypasses cooldown with `--refresh` flag.
+</Info>
+
+## Sync Trigger Sources
+
+From `src/sync-automation.ts:16`, Codaph tracks what triggered each sync:
+
+```typescript
+type SyncTriggerSource =
+  | 'manual'           // User ran codaph sync
+  | 'post-commit'      // Git post-commit hook
+  | 'post-push'        // Git post-push hook
+  | 'agent-complete'   // Agent-complete hook
+  | 'tui-warm';        // TUI auto-warm on open
+```
+
+## Sync Automation Log
+
+**Location**: `.codaph/sync-automation-log.jsonl`
+
+Records all automated sync operations:
+
+```jsonl
+{"ts":"2024-03-01T10:00:00Z","trigger":"post-commit","lockWaited":false,"lockBusy":false,"durationMs":1234}
+{"ts":"2024-03-01T10:05:00Z","trigger":"agent-complete","provider":"codex","lockWaited":true,"lockBusy":false,"durationMs":2345}
+```
+
+## Hook Manager Warnings
+
+From `src/sync-automation.ts:539-583`, Codaph detects hook manager conflicts:
+
+```typescript
+function detectHookManagerWarnings(cwd: string): string[] {
+  const warnings: string[] = [];
+  
+  // Check for Husky
+  if (existsSync(join(cwd, '.husky'))) {
+    warnings.push('Husky detected - may override Codaph git hooks');
+  }
+  
+  // Check for Lefthook
+  if (existsSync(join(cwd, 'lefthook.yml'))) {
+    warnings.push('Lefthook detected - may override Codaph git hooks');
+  }
+  
+  return warnings;
+}
+```
+
+<Warning>
+Hook managers like Husky or Lefthook may override Codaph hooks. Manually integrate Codaph hook commands into your hook manager configuration.
+</Warning>
+
+### Husky Integration Example
+
+```bash
+# .husky/post-commit
+#!/bin/sh
+. "$(dirname "$0")/_/husky.sh"
+
+# Your existing hooks
+codaph hooks run post-commit --quiet
+```
+
+## TUI Auto-Warm
+
+When `autoWarmTuiOnOpen` is enabled, the TUI runs a background pull on startup:
+
+```typescript
+// From src/index.ts TUI initialization
+if (auto.autoWarmTuiOnOpen && shouldRunRemotePullNow(lastPullAt, cooldown)) {
+  // Background pull without blocking TUI render
+  runSyncPullPhase({
+    cwd,
+    flags,
+    settings,
+    triggerSource: 'tui-warm'
+  }).catch(err => console.warn('Background pull failed:', err));
+}
+```
+
+This ensures you see recent cloud activity immediately when opening the TUI.
+
+## Disabling Automation
+
+### Temporary Disable
+
+Skip automation for a single command:
+
+```bash
+git commit -m "WIP" --no-verify
+# Skips all git hooks including Codaph
+```
+
+### Permanent Disable
+
+Remove hooks:
+
+```bash
+rm .git/hooks/post-commit
+rm .git/hooks/post-push
+rm .codex/hooks/agent-complete
+```
+
+Or disable in settings:
+
+```bash
+codaph init --no-auto-sync --force
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Hooks not running">
+    **Symptoms**: `codaph status` shows no recent automation triggers
+
+    **Diagnosis**:
+    ```bash
+    # Check hook files exist
+    ls -la .git/hooks/post-commit
+    ls -la .codex/hooks/agent-complete
+
+    # Check hook is executable
+    file .git/hooks/post-commit
+    # Should show: executable
+
+    # Check for hook manager conflicts
+    codaph doctor
+    ```
+
+    **Fix**:
+    ```bash
+    # Reinstall hooks
+    codaph init --force
+
+    # Make hooks executable
+    chmod +x .git/hooks/post-commit
+    chmod +x .codex/hooks/agent-complete
+    ```
+  </Accordion>
+
+  <Accordion title="Sync lock stuck">
+    **Symptoms**: `codaph status` shows lock acquired with old timestamp
+
+    **Fix**:
+    ```bash
+    # Remove stale lock
+    rm .codaph/sync-lock.json
+
+    # Or wait 5 minutes for automatic cleanup
+    ```
+  </Accordion>
+
+  <Accordion title="Too many cloud pulls">
+    **Symptoms**: Excessive Mubit API calls
+
+    **Fix**:
+    ```bash
+    # Increase cooldown in .codaph/project.json
+    # "remotePullCooldownSec": 300  // 5 minutes
+
+    # Or disable auto-pull
+    # "autoPullOnSync": false
+    ```
+  </Accordion>
+
+  <Accordion title="Agent-complete hook not triggered">
+    **Symptoms**: Agent completes but no sync happens
+
+    **Diagnosis**:
+    ```bash
+    # Check agent supports hooks
+    codaph doctor
+
+    # Manually test hook
+    codaph hooks run agent-complete --provider codex
+    ```
+
+    **Fix**: Verify agent supports hook execution. Some agents may require additional configuration.
+  </Accordion>
+</AccordionGroup>
+
+## Best Practices
+
+<Steps>
+  <Step title="Enable automation during init">
+    ```bash
+    codaph init --yes
+    ```
+
+    Accept defaults for most projects.
+  </Step>
+  <Step title="Verify hooks after init">
+    ```bash
+    # Check hooks installed
+    ls -la .git/hooks/
+    ls -la .codex/hooks/
+
+    # Test a hook
+    git commit --allow-empty -m "test codaph hooks"
+    codaph status  # Should show recent automation
+    ```
+  </Step>
+  <Step title="Adjust cooldown for your workflow">
+    - **Fast iterations**: 30s (default)
+    - **Normal development**: 60-120s
+    - **Large teams**: 300s (5min)
+  </Step>
+  <Step title="Integrate with hook managers">
+    If using Husky/Lefthook, add Codaph commands to your hook manager config instead of letting Codaph install hooks directly.
+  </Step>
+</Steps>
+
+## See Also
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="sitemap" href="/architecture">
+    How sync fits into the data flow
+  </Card>
+  <Card title="Hooks Command" icon="webhook" href="/cli/hooks">
+    Manual hook execution
+  </Card>
+  <Card title="Status Command" icon="chart-line" href="/cli/status">
+    View automation state
+  </Card>
+  <Card title="Init Command" icon="rocket" href="/cli/init">
+    Configure automation during setup
+  </Card>
+</CardGroup>

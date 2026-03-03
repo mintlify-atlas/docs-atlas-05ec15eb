@@ -1,0 +1,229 @@
+---
+title: 'Core Types'
+description: 'Core type definitions and interfaces for Codaph event capture and processing'
+---
+
+## Overview
+
+The core types module defines the fundamental data structures used throughout Codaph for capturing and processing agent events.
+
+## Types
+
+### AgentSource
+
+Identifies the origin of captured events.
+
+```typescript
+type AgentSource =
+  | "codex_sdk"
+  | "codex_exec"
+  | "codex_history"
+  | "claude_code_history"
+  | "gemini_cli_history";
+```
+
+**Values:**
+- `codex_sdk` - Events from Codex SDK live streaming
+- `codex_exec` - Events from `codex exec --json` output
+- `codex_history` - Events imported from Codex history
+- `claude_code_history` - Events imported from Claude Code history
+- `gemini_cli_history` - Events imported from Gemini CLI history
+
+### ReasoningAvailability
+
+Indicates the availability of reasoning content in an event.
+
+```typescript
+type ReasoningAvailability = "full" | "partial" | "unavailable";
+```
+
+### CapturedEventEnvelope
+
+The canonical shape for all captured agent events.
+
+```typescript
+interface CapturedEventEnvelope {
+  eventId: string;
+  source: AgentSource;
+  repoId: string;
+  actorId: string | null;
+  sessionId: string;
+  threadId: string | null;
+  ts: string;
+  eventType: string;
+  payload: Record<string, unknown>;
+  reasoningAvailability: ReasoningAvailability;
+}
+```
+
+<ResponseField name="eventId" type="string" required>
+  Unique identifier for the event (24-character SHA-256 hash)
+</ResponseField>
+
+<ResponseField name="source" type="AgentSource" required>
+  Origin of the event
+</ResponseField>
+
+<ResponseField name="repoId" type="string" required>
+  Repository identifier (12-character SHA-1 hash of absolute path)
+</ResponseField>
+
+<ResponseField name="actorId" type="string | null" required>
+  User/contributor identifier, or null if unknown
+</ResponseField>
+
+<ResponseField name="sessionId" type="string" required>
+  Session UUID that groups related events
+</ResponseField>
+
+<ResponseField name="threadId" type="string | null" required>
+  Thread identifier for conversation context
+</ResponseField>
+
+<ResponseField name="ts" type="string" required>
+  ISO 8601 timestamp
+</ResponseField>
+
+<ResponseField name="eventType" type="string" required>
+  Event type (e.g., "prompt.submitted", "item.completed")
+</ResponseField>
+
+<ResponseField name="payload" type="Record<string, unknown>" required>
+  Event-specific data
+</ResponseField>
+
+<ResponseField name="reasoningAvailability" type="ReasoningAvailability" required>
+  Indicates if reasoning content is available
+</ResponseField>
+
+### CreateCapturedEventInput
+
+Input for creating a captured event with optional fields.
+
+```typescript
+interface CreateCapturedEventInput {
+  eventId?: string;
+  source: AgentSource;
+  repoId: string;
+  actorId?: string | null;
+  sessionId: string;
+  threadId: string | null;
+  ts: string;
+  sequence: number;
+  eventType: string;
+  payload: Record<string, unknown>;
+  reasoningAvailability?: ReasoningAvailability;
+}
+```
+
+### IngestContext
+
+Context for event normalization in the ingest pipeline.
+
+```typescript
+interface IngestContext {
+  source: AgentSource;
+  repoId: string;
+  actorId?: string | null;
+  sessionId: string;
+  threadId: string | null;
+  sequence: number;
+  eventId?: string;
+  ts?: string;
+}
+```
+
+## Functions
+
+### createEventId
+
+Generates a deterministic event ID from event properties.
+
+```typescript
+function createEventId(input: {
+  source: AgentSource;
+  threadId: string | null;
+  sequence: number;
+  eventType: string;
+  ts: string;
+}): string
+```
+
+<ParamField path="input.source" type="AgentSource" required>
+  Event source
+</ParamField>
+
+<ParamField path="input.threadId" type="string | null" required>
+  Thread identifier
+</ParamField>
+
+<ParamField path="input.sequence" type="number" required>
+  Sequence number within session
+</ParamField>
+
+<ParamField path="input.eventType" type="string" required>
+  Event type
+</ParamField>
+
+<ParamField path="input.ts" type="string" required>
+  ISO timestamp
+</ParamField>
+
+**Returns:** 24-character SHA-256 hash
+
+### createCapturedEvent
+
+Creates a normalized captured event envelope.
+
+```typescript
+function createCapturedEvent(
+  input: CreateCapturedEventInput
+): CapturedEventEnvelope
+```
+
+<ParamField path="input" type="CreateCapturedEventInput" required>
+  Event creation parameters
+</ParamField>
+
+**Returns:** Fully normalized `CapturedEventEnvelope`
+
+### repoIdFromPath
+
+Generates a repository ID from a filesystem path.
+
+```typescript
+function repoIdFromPath(pathname: string): string
+```
+
+<ParamField path="pathname" type="string" required>
+  Absolute or relative path to repository
+</ParamField>
+
+**Returns:** 12-character SHA-1 hash of resolved absolute path
+
+## Usage Example
+
+```typescript
+import {
+  createCapturedEvent,
+  repoIdFromPath,
+  type CapturedEventEnvelope,
+} from './lib/core-types';
+
+const repoId = repoIdFromPath('/path/to/repo');
+
+const event = createCapturedEvent({
+  source: 'codex_sdk',
+  repoId,
+  sessionId: 'session-uuid',
+  threadId: 'thread-123',
+  ts: new Date().toISOString(),
+  sequence: 1,
+  eventType: 'prompt.submitted',
+  payload: {
+    prompt: 'Fix the bug in auth.ts',
+  },
+});
+
+console.log(event.eventId); // Auto-generated hash
+```

@@ -1,0 +1,184 @@
+---
+title: 'codaph mubit query'
+description: 'Query Mubit memory with semantic search'
+---
+
+## Usage
+
+```bash
+codaph mubit query <question> [options]
+```
+
+Performs semantic search against Mubit's shared memory to find relevant context, past decisions, and code changes across your project history.
+
+## Arguments
+
+<ParamField path="question" type="string" required>
+  The question or query to search for in Mubit memory.
+</ParamField>
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory path. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--mubit-api-key" type="string">
+  Mubit API key. Can also be set via `MUBIT_API_KEY` environment variable.
+</ParamField>
+
+<ParamField path="--mubit-project-id" type="string">
+  Mubit project ID. Auto-detected from git remote if not specified.
+</ParamField>
+
+<ParamField path="--mubit-actor-id" type="string">
+  Mubit actor ID. Auto-detected from git config if not specified.
+</ParamField>
+
+<ParamField path="--mubit-run-scope" type="string" default="project">
+  Run scope: `project` or `session`.
+  
+  - `project`: Search across all sessions in the project
+  - `session`: Search within specific session only
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output results in JSON format.
+</ParamField>
+
+<ParamField path="--limit" type="integer" default="10">
+  Maximum number of results to return.
+</ParamField>
+
+## Examples
+
+### Query recent changes
+
+```bash
+codaph mubit query "How did we implement authentication?"
+```
+
+### Query with project scope
+
+```bash
+codaph mubit query "What bugs were fixed last week?" --limit 20
+```
+
+### Query with JSON output
+
+```bash
+codaph mubit query "Database migration changes" --json
+```
+
+### Query specific project
+
+```bash
+codaph mubit query "API endpoints" --mubit-project-id owner/repo
+```
+
+## Query Types
+
+Mubit supports various query types:
+
+### Code Changes
+```bash
+codaph mubit query "Recent changes to auth module"
+```
+
+### Decisions
+```bash
+codaph mubit query "Why did we choose PostgreSQL?"
+```
+
+### Bug Fixes
+```bash
+codaph mubit query "Login bug fixes"
+```
+
+### Features
+```bash
+codaph mubit query "How does the payment flow work?"
+```
+
+### Refactoring
+```bash
+codaph mubit query "Database layer refactoring"
+```
+
+## Output Format
+
+Results include:
+- Matching events and sessions
+- Relevance scores
+- Timestamps
+- Actor information
+- Code snippets or summaries
+
+### JSON Output Example
+
+```json
+{
+  "query": "How did we implement authentication?",
+  "projectId": "owner/repo",
+  "results": [
+    {
+      "sessionId": "ses_abc123",
+      "eventId": "evt_xyz789",
+      "relevance": 0.95,
+      "timestamp": "2026-03-01T10:00:00.000Z",
+      "actorId": "developer",
+      "summary": "Implemented JWT-based authentication with refresh tokens",
+      "snippet": "Added Auth middleware and token validation..."
+    }
+  ],
+  "totalResults": 1
+}
+```
+
+## Requirements
+
+### Mubit API Key
+
+You must have a Mubit API key configured:
+
+```bash
+# Set via environment variable
+export MUBIT_API_KEY=your_key_here
+
+# Or via setup command
+codaph setup --mubit-api-key your_key_here
+```
+
+### Synced Data
+
+Query results depend on data synced to Mubit:
+
+1. Run initial push:
+   ```bash
+   codaph push
+   ```
+
+2. Verify sync status:
+   ```bash
+   codaph status
+   ```
+
+## Performance
+
+- Queries typically return in under 2 seconds
+- Results are ranked by semantic relevance
+- Recent events are weighted higher
+
+## Privacy
+
+Mubit query:
+- Only searches data you've explicitly pushed
+- Respects project-level access controls
+- Does not access other projects' data
+
+## Related Commands
+
+- [codaph push](/cli/push) - Push local history to Mubit
+- [codaph pull](/cli/pull) - Pull shared memory from Mubit
+- [codaph timeline](/cli/timeline) - View local timeline
+- [codaph doctor](/cli/doctor) - Diagnose Mubit connectivity

@@ -1,0 +1,174 @@
+---
+title: 'CodexSdkAdapter'
+description: 'Adapter for capturing live streamed Codex SDK events'
+---
+
+## Overview
+
+The `CodexSdkAdapter` captures events from Codex SDK live runs, streaming them through the ingest pipeline in real-time.
+
+## Class: CodexSdkAdapter
+
+### Constructor
+
+```typescript
+constructor(
+  pipeline: IngestPipeline,
+  codex?: Codex
+)
+```
+
+<ParamField path="pipeline" type="IngestPipeline" required>
+  Ingest pipeline for event processing
+</ParamField>
+
+<ParamField path="codex" type="Codex" optional>
+  Optional Codex SDK instance. If not provided, creates a new instance using `CODAPH_CODEX_PATH` or `CODEX_PATH` environment variables.
+</ParamField>
+
+### Methods
+
+#### runAndCapture
+
+Runs a Codex session and captures all events.
+
+```typescript
+async runAndCapture(
+  options: AdapterRunOptions,
+  onEvent?: (event: CapturedEventEnvelope) => Promise<void> | void
+): Promise<AdapterRunResult>
+```
+
+<ParamField path="options" type="AdapterRunOptions" required>
+  Run configuration options
+</ParamField>
+
+<ParamField path="options.prompt" type="string" required>
+  User prompt to send to agent
+</ParamField>
+
+<ParamField path="options.cwd" type="string" required>
+  Working directory for the agent
+</ParamField>
+
+<ParamField path="options.repoId" type="string" optional>
+  Repository ID (auto-generated from cwd if not provided)
+</ParamField>
+
+<ParamField path="options.model" type="string" optional>
+  Model name to use
+</ParamField>
+
+<ParamField path="options.resumeThreadId" type="string" optional>
+  Thread ID to resume existing conversation
+</ParamField>
+
+<ParamField path="onEvent" type="(event: CapturedEventEnvelope) => Promise<void> | void" optional>
+  Callback invoked for each captured event
+</ParamField>
+
+<ResponseField name="sessionId" type="string">
+  UUID for the capture session
+</ResponseField>
+
+<ResponseField name="threadId" type="string | null">
+  Codex thread ID, or null if not available
+</ResponseField>
+
+<ResponseField name="finalResponse" type="string | null">
+  Final agent message text, or null if not available
+</ResponseField>
+
+## Supporting Types
+
+### CodexSdkAdapterInit
+
+```typescript
+interface CodexSdkAdapterInit {
+  pipeline: IngestPipeline;
+  codex?: Codex;
+}
+```
+
+### AdapterRunOptions
+
+```typescript
+interface AdapterRunOptions {
+  prompt: string;
+  cwd: string;
+  repoId?: string;
+  model?: string;
+  resumeThreadId?: string;
+}
+```
+
+### AdapterRunResult
+
+```typescript
+interface AdapterRunResult {
+  sessionId: string;
+  threadId: string | null;
+  finalResponse: string | null;
+}
+```
+
+## Implementation Details
+
+### Event Flow
+
+1. **Session initialization**: Creates a new UUID session ID
+2. **Prompt submission**: Emits `prompt.submitted` event
+3. **Thread creation**: Starts or resumes Codex thread
+4. **Event streaming**: Captures all thread events in real-time:
+   - `thread.started` - Thread initialization
+   - `item.completed` - Completed reasoning, messages, tool calls
+   - Other Codex SDK events
+5. **Error handling**: Emits `error` events on failure
+
+### Codex Path Resolution
+
+The adapter resolves the Codex CLI path in the following order:
+1. `CODAPH_CODEX_PATH` environment variable
+2. `CODEX_PATH` environment variable
+3. System PATH lookup using `which codex` (Unix) or `where codex` (Windows)
+
+## Usage Example
+
+```typescript
+import { CodexSdkAdapter } from './lib/adapter-codex-sdk';
+import { IngestPipeline } from './lib/ingest-pipeline';
+import { JsonlMirror } from './lib/mirror-jsonl';
+
+const mirror = new JsonlMirror('.codaph');
+const pipeline = new IngestPipeline(mirror);
+const adapter = new CodexSdkAdapter(pipeline);
+
+const result = await adapter.runAndCapture(
+  {
+    prompt: 'Fix the authentication bug',
+    cwd: process.cwd(),
+    model: 'gpt-4',
+  },
+  async (event) => {
+    console.log('Event:', event.eventType);
+  }
+);
+
+await pipeline.flush();
+
+console.log('Session ID:', result.sessionId);
+console.log('Final response:', result.finalResponse);
+```
+
+## Error Handling
+
+The adapter captures and records errors:
+
+```typescript
+try {
+  await adapter.runAndCapture({ prompt: 'test', cwd: '.' });
+} catch (error) {
+  // Error event already ingested into pipeline
+  console.error('Run failed:', error);
+}
+```

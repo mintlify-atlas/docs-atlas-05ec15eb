@@ -1,0 +1,352 @@
+---
+title: 'QueryService'
+description: 'Query captured events, sessions, and contributors from local mirror'
+---
+
+## Overview
+
+The `QueryService` class provides high-level queries over the local JSONL mirror for sessions, timelines, contributors, and file diffs.
+
+## Class: QueryService
+
+### Constructor
+
+```typescript
+constructor(rootDir: string = ".codaph")
+```
+
+<ParamField path="rootDir" type="string" default=".codaph">
+  Root directory of the mirror
+</ParamField>
+
+### Methods
+
+#### listSessions
+
+Lists all captured sessions for a repository.
+
+```typescript
+async listSessions(repoId: string): Promise<SessionSummary[]>
+```
+
+<ParamField path="repoId" type="string" required>
+  Repository ID
+</ParamField>
+
+<ResponseField name="sessionId" type="string">
+  Session UUID
+</ResponseField>
+
+<ResponseField name="from" type="string">
+  Earliest event timestamp (ISO 8601)
+</ResponseField>
+
+<ResponseField name="to" type="string">
+  Latest event timestamp (ISO 8601)
+</ResponseField>
+
+<ResponseField name="eventCount" type="number">
+  Total events in session
+</ResponseField>
+
+<ResponseField name="threadCount" type="number">
+  Number of threads in session
+</ResponseField>
+
+**Returns:** Sessions sorted by last activity (most recent first)
+
+#### listContributors
+
+Lists all contributors (actors) for a repository.
+
+```typescript
+async listContributors(
+  repoId: string,
+  sessionId?: string
+): Promise<ContributorSummary[]>
+```
+
+<ParamField path="repoId" type="string" required>
+  Repository ID
+</ParamField>
+
+<ParamField path="sessionId" type="string" optional>
+  Filter to specific session
+</ParamField>
+
+<ResponseField name="actorId" type="string">
+  Actor/contributor identifier
+</ResponseField>
+
+<ResponseField name="from" type="string">
+  First contribution timestamp
+</ResponseField>
+
+<ResponseField name="to" type="string">
+  Most recent contribution timestamp
+</ResponseField>
+
+<ResponseField name="eventCount" type="number">
+  Total events by this actor
+</ResponseField>
+
+<ResponseField name="sessionCount" type="number">
+  Number of sessions by this actor
+</ResponseField>
+
+**Returns:** Contributors sorted by event count (most active first)
+
+#### getTimeline
+
+Retrieves filtered timeline of events.
+
+```typescript
+async getTimeline(
+  filter: TimelineFilter
+): Promise<CapturedEventEnvelope[]>
+```
+
+<ParamField path="filter.repoId" type="string" required>
+  Repository ID
+</ParamField>
+
+<ParamField path="filter.sessionId" type="string" optional>
+  Filter to specific session
+</ParamField>
+
+<ParamField path="filter.threadId" type="string" optional>
+  Filter to specific thread
+</ParamField>
+
+<ParamField path="filter.actorId" type="string" optional>
+  Filter to specific actor
+</ParamField>
+
+<ParamField path="filter.from" type="string" optional>
+  Start timestamp (inclusive)
+</ParamField>
+
+<ParamField path="filter.to" type="string" optional>
+  End timestamp (inclusive)
+</ParamField>
+
+<ParamField path="filter.itemType" type="string" optional>
+  Filter to specific item type (e.g., "reasoning", "agent_message")
+</ParamField>
+
+**Returns:** Chronologically sorted events matching filter
+
+#### getTimelineStream
+
+Streams timeline events for large result sets.
+
+```typescript
+async *getTimelineStream(
+  filter: TimelineFilter
+): AsyncGenerator<CapturedEventEnvelope>
+```
+
+<ParamField path="filter" type="TimelineFilter" required>
+  Timeline filter
+</ParamField>
+
+**Yields:** Individual events
+
+#### getDiffSummary
+
+Extracts file change summary from a session.
+
+```typescript
+async getDiffSummary(
+  repoId: string,
+  sessionId: string,
+  pathFilter?: string
+): Promise<FileDiffSummary[]>
+```
+
+<ParamField path="repoId" type="string" required>
+  Repository ID
+</ParamField>
+
+<ParamField path="sessionId" type="string" required>
+  Session ID
+</ParamField>
+
+<ParamField path="pathFilter" type="string" optional>
+  Filter to files matching path pattern
+</ParamField>
+
+<ResponseField name="path" type="string">
+  File path
+</ResponseField>
+
+<ResponseField name="plus" type="number">
+  Lines added
+</ResponseField>
+
+<ResponseField name="minus" type="number">
+  Lines removed
+</ResponseField>
+
+<ResponseField name="kind" type="'add' | 'delete' | 'update'">
+  Change type
+</ResponseField>
+
+## Supporting Types
+
+### TimelineFilter
+
+```typescript
+interface TimelineFilter {
+  repoId: string;
+  sessionId?: string;
+  threadId?: string;
+  actorId?: string;
+  from?: string;
+  to?: string;
+  itemType?: string;
+}
+```
+
+### SessionSummary
+
+```typescript
+interface SessionSummary {
+  sessionId: string;
+  from: string;
+  to: string;
+  eventCount: number;
+  threadCount: number;
+}
+```
+
+### ContributorSummary
+
+```typescript
+interface ContributorSummary {
+  actorId: string;
+  from: string;
+  to: string;
+  eventCount: number;
+  sessionCount: number;
+}
+```
+
+## Usage Examples
+
+### List Recent Sessions
+
+```typescript
+import { QueryService } from './lib/query-service';
+import { repoIdFromPath } from './lib/core-types';
+
+const query = new QueryService('.codaph');
+const repoId = repoIdFromPath(process.cwd());
+
+const sessions = await query.listSessions(repoId);
+
+console.log('Recent sessions:');
+for (const session of sessions.slice(0, 5)) {
+  console.log(`  ${session.sessionId}`);
+  console.log(`    ${session.eventCount} events, ${session.threadCount} threads`);
+  console.log(`    ${session.from} → ${session.to}`);
+}
+```
+
+### Query Timeline with Filters
+
+```typescript
+const events = await query.getTimeline({
+  repoId,
+  sessionId: 'session-abc-123',
+  itemType: 'reasoning',
+  from: '2026-03-01T00:00:00Z',
+});
+
+console.log(`Found ${events.length} reasoning events`);
+for (const event of events) {
+  const item = event.payload.item as { text?: string };
+  console.log(`[${event.ts}] ${item?.text}`);
+}
+```
+
+### Stream Large Timelines
+
+```typescript
+for await (const event of query.getTimelineStream({ repoId })) {
+  if (event.eventType === 'prompt.submitted') {
+    const prompt = event.payload.prompt as string;
+    console.log('Prompt:', prompt);
+  }
+}
+```
+
+### View Session Diff
+
+```typescript
+const diffs = await query.getDiffSummary(repoId, 'session-abc-123');
+
+console.log('File changes:');
+for (const diff of diffs) {
+  const sign = diff.kind === 'add' ? '+' : diff.kind === 'delete' ? '-' : 'M';
+  console.log(`${sign} ${diff.path} (+${diff.plus} -${diff.minus})`);
+}
+```
+
+### List Contributors
+
+```typescript
+const contributors = await query.listContributors(repoId);
+
+console.log('Top contributors:');
+for (const contributor of contributors.slice(0, 3)) {
+  console.log(`  ${contributor.actorId}`);
+  console.log(`    ${contributor.eventCount} events across ${contributor.sessionCount} sessions`);
+}
+```
+
+### Date Range Query
+
+```typescript
+const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+const events = await query.getTimeline({
+  repoId,
+  from: lastWeek,
+  actorId: 'alice',
+});
+
+console.log(`Alice had ${events.length} events in the last week`);
+```
+
+## Performance Considerations
+
+### Sparse Index Usage
+
+The query service leverages sparse indexes to minimize segment reads:
+
+- **Session queries**: Only read segments containing the session
+- **Thread queries**: Only read segments containing the thread
+- **Actor queries**: Only read segments with actor activity
+
+### Memory Usage
+
+For large timelines, use `getTimelineStream()` to avoid loading all events into memory:
+
+```typescript
+let count = 0;
+for await (const event of query.getTimelineStream({ repoId })) {
+  count++;
+  if (count % 1000 === 0) {
+    console.log(`Processed ${count} events...`);
+  }
+}
+```
+
+### Filtering
+
+Filters are applied in two stages:
+1. **Segment-level**: Uses sparse index to skip irrelevant segments
+2. **Event-level**: Filters individual events after loading
+
+For best performance, provide `sessionId` or `threadId` when possible.

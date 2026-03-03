@@ -1,0 +1,197 @@
+---
+title: codaph init
+description: Initialize Codaph for a project
+---
+
+Initialize Codaph for a project, creating `.codaph/` directory and configuring sync automation.
+
+## Usage
+
+```bash
+codaph init [options]
+```
+
+## Description
+
+The `init` command:
+1. Creates `.codaph/` directory for local event storage
+2. Configures agent providers (Codex, Claude Code, Gemini CLI)
+3. Installs sync automation hooks (git post-commit, agent-complete)
+4. Saves project settings
+5. Generates MCP server configuration templates
+
+Run this once per project after `codaph setup`.
+
+## Flags
+
+<ParamField path="--cwd" type="string">
+  Project directory (defaults to current directory)
+  
+  Auto-detects git repo root if inside a git repository
+</ParamField>
+
+<ParamField path="--name" type="string">
+  Project name (defaults to directory basename or detected project ID)
+</ParamField>
+
+<ParamField path="--mubit-project-id" type="string">
+  Mubit project ID (auto-detected from git remote `owner/repo` if available)
+</ParamField>
+
+<ParamField path="--mubit-run-scope" type="string">
+  Mubit run scope: `project` or `session`
+  
+  - `project` (default with project ID) - Shared run across contributors
+  - `session` - Separate run per session
+</ParamField>
+
+<ParamField path="--providers" type="string">
+  Comma-separated agent providers: `codex`, `claude-code`, `gemini`
+  
+  Examples:
+  - `codex,claude-code`
+  - `all` (all providers)
+  - `auto` (auto-detect from marker directories)
+  
+  Interactive multi-select prompt if not specified
+</ParamField>
+
+<ParamField path="--agent-hooks" type="string">
+  Comma-separated providers for agent-complete hooks
+  
+  Examples:
+  - `codex,claude-code`
+  - `all`
+  - `none` (skip agent-complete hooks)
+  
+  Interactive multi-select prompt if not specified
+</ParamField>
+
+<ParamField path="--no-auto-sync" type="boolean" default="false">
+  Skip installing sync automation hooks
+</ParamField>
+
+<ParamField path="--yes" type="boolean" default="false">
+  Accept defaults without prompting (non-interactive mode)
+</ParamField>
+
+<ParamField path="--force" type="boolean" default="false">
+  Reinstall automation hooks even if already enabled
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output JSON instead of human-readable text
+</ParamField>
+
+## Examples
+
+### Interactive Init
+
+```bash
+cd ~/my-project
+codaph init
+```
+
+Prompts for:
+- Agent providers (auto-detects from `.codex/`, `.claude/`, `.gemini/`)
+- Agent-complete hook providers
+
+### Non-interactive Init
+
+```bash
+codaph init --yes
+```
+
+Uses auto-detected defaults for all options.
+
+### Specify Providers
+
+```bash
+codaph init --providers codex,claude-code --agent-hooks codex
+```
+
+### Skip Automation
+
+```bash
+codaph init --no-auto-sync
+```
+
+### Custom Project ID
+
+```bash
+codaph init --mubit-project-id my-org/my-project
+```
+
+## Output
+
+```bash
+$ codaph init
+
+✓ Initialized Codaph /home/alice/my-project
+Repo id: owner/my-project
+Mubit API: ✓ configured
+Mubit project: owner/my-project | run scope: project
+Agents: Codex, Claude Code | recognized=Codex, Claude Code
+Local project config: /home/alice/my-project/.codaph/project.json
+Claude MCP template: /home/alice/my-project/.codaph/mcp/claude-code.json
+MCP setup: use `codaph mcp setup claude` (user-scope recommended) or merge the template
+Auto-sync: enabled (post-commit:on, agent-complete:on)
+Agent hooks: Codex, Claude Code
+ℹ Next
+  1. codaph pull (cloud -> local, daily)
+  2. codaph push (optional one-time agent history backfill)
+  3. codaph tui
+```
+
+### JSON Output
+
+```json
+{
+  "cwd": "/home/alice/my-project",
+  "repoId": "owner/my-project",
+  "projectConfigPath": "/home/alice/my-project/.codaph/project.json",
+  "claudeMcpTemplatePath": "/home/alice/my-project/.codaph/mcp/claude-code.json",
+  "mubitConfigured": true,
+  "mubitProjectId": "owner/my-project",
+  "mubitRunScope": "project",
+  "recognizedAgentProviders": ["codex", "claude-code"],
+  "agentProviders": ["codex", "claude-code"],
+  "automation": {
+    "enabled": true,
+    "gitPostCommit": true,
+    "agentComplete": true,
+    "agentCompleteProviders": ["codex", "claude-code"]
+  }
+}
+```
+
+## Files Created
+
+- `.codaph/` - Event storage directory
+- `.codaph/project.json` - Project configuration
+- `.codaph/mcp/claude-code.json` - MCP server template
+- `.git/hooks/post-commit` - Git hook (if automation enabled)
+- `.codex/.codaph-hook` - Codex agent hook (if selected)
+- `.claude/.codaph-hook` - Claude Code agent hook (if selected)
+
+## Next Steps
+
+After initialization:
+
+```bash
+# Sync cloud activity to local
+codaph pull
+
+# Optional: backfill historical agent sessions
+codaph push
+
+# Browse sessions in TUI
+codaph tui
+```
+
+## Related Commands
+
+- [codaph setup](/cli/setup) - Global configuration
+- [codaph pull](/cli/pull) - Sync cloud to local
+- [codaph push](/cli/push) - Import agent history
+- [codaph status](/cli/status) - View sync status

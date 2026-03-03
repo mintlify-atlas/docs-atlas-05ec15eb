@@ -1,0 +1,250 @@
+---
+title: Terminal UI Guide
+description: Navigate Codaph's interactive TUI with keyboard shortcuts and view modes
+---
+
+## Overview
+
+Codaph provides an interactive Terminal User Interface (TUI) for browsing agent sessions, inspecting prompts and thoughts, viewing file changes, and chatting with Mubit.
+
+Launch the TUI from your project directory:
+
+```bash
+codaph tui
+# or from source
+bun run tui
+```
+
+## Views
+
+### Browse View
+
+The default view showing all captured sessions:
+
+- **Session List**: Chronological list of agent sessions with metadata
+- **Grouping Modes**: 
+  - `session` (default): Individual sessions
+  - `day`: Sessions grouped by date
+- **Status Indicators**:
+  - `synced`: Session has file changes
+  - `no_files`: No file changes detected
+
+**Session Columns**:
+- `#` - Session index
+- `Timestamp` - Session end time
+- `Pmts` - Prompt count
+- `Files` - Changed files count
+- `Tokens` - Estimated token usage
+- `Agent` - Provider (Codex/Claude/Gemini)
+- `State` - Sync status
+
+### Inspect View
+
+Detailed view of a single session with multiple panes:
+
+#### Three-Pane Mode (wide terminals)
+
+Left to right:
+1. **Prompts**: List of prompts in the session
+2. **Thoughts**: Reasoning steps for selected prompt
+3. **Diff**: Code changes from selected thought
+
+#### Split Mode (medium terminals)
+
+Quadrant layout:
+- Top-left: Prompts
+- Top-right: Thoughts
+- Bottom-left: Files Changed
+- Bottom-right: Diff
+
+#### Stacked Mode (narrow terminals)
+
+Vertical layout:
+1. Prompts
+2. Thoughts
+3. Files Changed
+4. Diff
+
+## Keyboard Shortcuts
+
+### Global
+
+<Accordion title="Global Navigation">
+| Key | Action |
+|-----|--------|
+| `q` | Quit TUI |
+| `?` | Toggle help overlay |
+| `o` | Open settings overlay |
+| `p` | Cycle to next project |
+| `P` | Project manager (list/switch/remove) |
+| `a` | Add/switch project path |
+</Accordion>
+
+### Browse View
+
+<Accordion title="Session Browsing">
+| Key | Action |
+|-----|--------|
+| `↑` / `↓` | Navigate sessions |
+| `Enter` | Open session inspect view |
+| `g` | Toggle grouping (session/day) |
+| `s` | Sync now (local→cloud, then cloud→local) |
+| `r` | Pull cloud (Mubit remote activity) |
+</Accordion>
+
+### Inspect View
+
+<Accordion title="Session Inspection">
+| Key | Action |
+|-----|--------|
+| `↑` / `↓` | Navigate prompts/thoughts or scroll pane |
+| `Enter` | From prompts pane → focus thoughts |
+| `Tab` | Cycle pane focus |
+| `←` / `→` | Move pane focus left/right |
+| `d` | Toggle full diff overlay |
+| `m` | Toggle Mubit chat |
+| `f` | Cycle actor filter |
+| `c` | Contributors overlay |
+| `Esc` | Back to browse view |
+</Accordion>
+
+### Mubit Chat
+
+<Accordion title="Interactive Chat">
+| Key | Action |
+|-----|--------|
+| Type | Edit prompt |
+| `Enter` | Send question to Mubit |
+| `↑` / `↓` | Scroll chat history |
+| `Esc` | Close chat |
+</Accordion>
+
+### Overlays
+
+<Accordion title="Overlay Controls">
+**Help Overlay** (`?`)
+- `Esc` or `?` to close
+
+**Settings Overlay** (`o`)
+- Shows Mubit configuration, project settings, agent providers
+- `1` - Set Mubit API key
+- `2` - Set OpenAI API key
+- `Esc` or `o` to close
+
+**Contributors Overlay** (`c`)
+- `↑` / `↓` - Select contributor
+- `Enter` - Filter prompts by selected contributor
+- `Esc` or `c` to close
+
+**Project Manager** (`P`)
+- `↑` / `↓` - Select project
+- `Enter` - Switch to project
+- `x` - Remove project (shows confirmation)
+- `1` - Remove from registry only
+- `2` - Remove from registry + settings
+- `a` - Add new project
+- `Esc` or `P` to close
+
+**Project Picker** (`a`)
+- `↑` / `↓` - Navigate directories
+- `Enter` - Open directory or add git repo
+- `→` - Open directory (without adding)
+- `.` - Add current directory
+- `/` - Type path directly
+- `h` - Toggle hidden files
+- `Esc` or `a` to close
+
+**Full Diff Overlay** (`d`)
+- `↑` / `↓` - Scroll diff
+- `Esc` or `d` to close
+</Accordion>
+
+## Workflow Examples
+
+<Steps>
+### Daily Review Workflow
+
+1. Launch TUI: `codaph tui`
+2. Press `s` to sync latest activity
+3. Browse sessions with `↑`/`↓`
+4. Press `g` to group by day
+5. Press `Enter` on a session to inspect
+6. Use `Tab` to cycle through panes
+7. Press `d` to view full diff
+8. Press `m` to ask Mubit about changes
+9. Press `Esc` to return to browse view
+</Steps>
+
+<Steps>
+### Multi-Contributor Review
+
+1. Open session in inspect view
+2. Press `c` to open contributors overlay
+3. Use `↑`/`↓` to select a contributor
+4. Press `Enter` to filter prompts by that contributor
+5. Review their specific prompts and thoughts
+6. Press `f` to cycle through actor filters
+7. Press `c` again to change filter
+</Steps>
+
+<Steps>
+### Semantic Query Workflow
+
+1. Inspect a session with interesting changes
+2. Press `m` to open Mubit chat
+3. Type your question (e.g., "what changed in auth?")
+4. Press `Enter` to send
+5. Read Mubit's response with context from the session
+6. Continue conversation or press `Esc` to close
+</Steps>
+
+## Status Bar
+
+The top status bar shows:
+- **Left**: Project name, Mubit status, sync automation status
+- **Right**: Current view hints and shortcuts
+
+The bottom status bar displays:
+- Sync progress during operations
+- Last sync summary (push/pull events)
+- Current view context
+
+## Performance Tips
+
+<AccordionGroup>
+<Accordion title="Warm TUI on Open">
+Enable `autoWarmTuiOnOpen` to preload sessions on TUI startup:
+
+```bash
+codaph init  # Enable during setup
+# or manually in ~/.codaph/settings.json
+```
+
+This triggers a background pull when TUI opens.
+</Accordion>
+
+<Accordion title="Auto-Sync Configuration">
+Control sync automation via settings:
+
+- `autoPullOnSync`: Auto-pull cloud when syncing (default: true)
+- `remotePullCooldownSec`: Cooldown between auto-pulls (default: 600)
+- `autoWarmTuiOnOpen`: Pull on TUI startup (default: false)
+
+Check current settings: `codaph status`
+</Accordion>
+</AccordionGroup>
+
+## Color Scheme
+
+Codaph TUI uses a warm, terminal-friendly color palette:
+
+- **Brand**: Orange (`#EB9752`)
+- **Active**: Warm brown border
+- **Inactive**: Neutral gray
+- **Selected**: Highlighted background
+- **Success**: Green
+- **Warning**: Yellow
+- **Error**: Red
+- **Info**: Cyan
+
+Colors adapt to your terminal's capability.

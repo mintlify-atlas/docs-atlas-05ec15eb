@@ -1,0 +1,356 @@
+---
+title: 'MubitMemoryEngine'
+description: 'Shared collaborative memory backend using Mubit cloud service'
+---
+
+## Overview
+
+The `MubitMemoryEngine` writes captured events to Mubit for semantic search, cross-contributor context sharing, and collaborative Q&A.
+
+## Class: MubitMemoryEngine
+
+### Constructor
+
+```typescript
+constructor(options?: MubitMemoryOptions)
+```
+
+<ParamField path="options.apiKey" type="string" optional>
+  Mubit API key (defaults to `MUBIT_API_KEY` environment variable)
+</ParamField>
+
+<ParamField path="options.endpoint" type="string" optional>
+  Mubit endpoint URL
+</ParamField>
+
+<ParamField path="options.httpEndpoint" type="string" optional>
+  HTTP-specific endpoint
+</ParamField>
+
+<ParamField path="options.grpcEndpoint" type="string" optional>
+  gRPC-specific endpoint
+</ParamField>
+
+<ParamField path="options.transport" type="MubitTransport" optional>
+  Transport protocol: `"auto"` | `"http"` | `"grpc"`
+</ParamField>
+
+<ParamField path="options.agentId" type="string" default="codaph">
+  Agent identifier for Mubit runs
+</ParamField>
+
+<ParamField path="options.runIdPrefix" type="string" default="codaph">
+  Prefix for Mubit run IDs
+</ParamField>
+
+<ParamField path="options.projectId" type="string" optional>
+  Shared project ID (overrides per-repo IDs)
+</ParamField>
+
+<ParamField path="options.actorId" type="string" optional>
+  Default actor ID for events
+</ParamField>
+
+<ParamField path="options.runScope" type="MubitRunScope" default="session">
+  Run scope strategy:
+  - `"session"`: Separate run per session (`codaph:{projectId}:{sessionId}`)
+  - `"project"`: Shared run across all sessions (`codaph:{projectId}`)
+</ParamField>
+
+<ParamField path="options.enabled" type="boolean" default="true">
+  Enable/disable memory writes
+</ParamField>
+
+<ParamField path="options.client" type="MubitClientLike" optional>
+  Custom Mubit client instance
+</ParamField>
+
+### Methods
+
+#### writeEvent
+
+Writes a single event to Mubit.
+
+```typescript
+async writeEvent(
+  event: CapturedEventEnvelope
+): Promise<MemoryWriteResult>
+```
+
+<ParamField path="event" type="CapturedEventEnvelope" required>
+  Event to write
+</ParamField>
+
+<ResponseField name="accepted" type="boolean">
+  Whether Mubit accepted the event
+</ResponseField>
+
+<ResponseField name="deduplicated" type="boolean" optional>
+  True if event was deduplicated by Mubit
+</ResponseField>
+
+<ResponseField name="jobId" type="string" optional>
+  Mubit job ID for async processing
+</ResponseField>
+
+<ResponseField name="raw" type="unknown" optional>
+  Raw Mubit response
+</ResponseField>
+
+#### writeEventsBatch
+
+Writes multiple events in a single batch request.
+
+```typescript
+async writeEventsBatch(
+  events: CapturedEventEnvelope[]
+): Promise<void>
+```
+
+<ParamField path="events" type="CapturedEventEnvelope[]" required>
+  Events to write
+</ParamField>
+
+#### writeRunState
+
+Updates run state variables in Mubit.
+
+```typescript
+async writeRunState(
+  runId: string,
+  statePatch: Record<string, unknown>
+): Promise<void>
+```
+
+<ParamField path="runId" type="string" required>
+  Mubit run ID
+</ParamField>
+
+<ParamField path="statePatch" type="Record<string, unknown>" required>
+  State variables to set
+</ParamField>
+
+#### querySemanticContext
+
+Performs semantic search over Mubit run history.
+
+```typescript
+async querySemanticContext(
+  options: MubitSemanticQueryOptions
+): Promise<Record<string, unknown>>
+```
+
+<ParamField path="options.runId" type="string" required>
+  Run ID to query
+</ParamField>
+
+<ParamField path="options.query" type="string" required>
+  Natural language query
+</ParamField>
+
+<ParamField path="options.limit" type="number" default="8">
+  Maximum results to return
+</ParamField>
+
+<ParamField path="options.includeLinkedRuns" type="boolean" default="false">
+  Include linked runs in search
+</ParamField>
+
+<ParamField path="options.directLane" type="'semantic_search' | 'hdql_query'" default="hdql_query">
+  Query lane for direct bypass mode
+</ParamField>
+
+<ParamField path="options.mode" type="'agent_routed' | 'direct_bypass'" default="direct_bypass">
+  Query routing mode
+</ParamField>
+
+#### fetchContextSnapshot
+
+Retrieves a context snapshot from Mubit.
+
+```typescript
+async fetchContextSnapshot(
+  options: MubitContextSnapshotOptions
+): Promise<Record<string, unknown>>
+```
+
+<ParamField path="options.runId" type="string" required>
+  Run ID
+</ParamField>
+
+<ParamField path="options.timelineLimit" type="number" default="500">
+  Maximum timeline events to include
+</ParamField>
+
+<ParamField path="options.refresh" type="boolean" default="false">
+  Force snapshot refresh
+</ParamField>
+
+#### isEnabled
+
+Checks if memory engine is enabled and configured.
+
+```typescript
+isEnabled(): boolean
+```
+
+**Returns:** `true` if API key is configured and enabled
+
+#### runIdForSession
+
+Generates Mubit run ID for a session.
+
+```typescript
+runIdForSession(repoId: string, sessionId: string): string
+```
+
+#### promptRunIdForRepo
+
+Generates Mubit run ID for prompt-specific tracking.
+
+```typescript
+promptRunIdForRepo(repoId: string): string
+```
+
+## Run Scope Strategies
+
+### Session Scope (Default)
+
+Each captured session gets its own Mubit run:
+
+```typescript
+const engine = new MubitMemoryEngine({
+  apiKey: process.env.MUBIT_API_KEY,
+  runScope: 'session',
+});
+
+// Creates run: codaph:{repoId}:{sessionId}
+```
+
+**Pros:**
+- Isolated session context
+- Clear session boundaries
+
+**Cons:**
+- No cross-session context sharing
+
+### Project Scope
+
+All sessions for a project share a single Mubit run:
+
+```typescript
+const engine = new MubitMemoryEngine({
+  apiKey: process.env.MUBIT_API_KEY,
+  runScope: 'project',
+  projectId: 'owner/repo',
+});
+
+// Creates run: codaph:owner/repo
+```
+
+**Pros:**
+- Shared context across all contributors and sessions
+- Better for collaborative teams
+
+**Cons:**
+- Larger run history
+
+## Helper Functions
+
+### mubitRunIdForSession
+
+```typescript
+function mubitRunIdForSession(
+  repoId: string,
+  sessionId: string,
+  runIdPrefix?: string
+): string
+```
+
+### mubitRunIdForProject
+
+```typescript
+function mubitRunIdForProject(
+  repoId: string,
+  runIdPrefix?: string
+): string
+```
+
+### createMubitMemoryFromEnv
+
+Creates a Mubit engine from environment variables.
+
+```typescript
+function createMubitMemoryFromEnv(
+  options?: Omit<MubitMemoryOptions, "apiKey">
+): MubitMemoryEngine | null
+```
+
+**Returns:** Configured engine or `null` if `MUBIT_API_KEY` not set
+
+## Usage Example
+
+```typescript
+import { MubitMemoryEngine } from './lib/memory-mubit';
+import { IngestPipeline } from './lib/ingest-pipeline';
+import { JsonlMirror } from './lib/mirror-jsonl';
+
+const memory = new MubitMemoryEngine({
+  apiKey: process.env.MUBIT_API_KEY,
+  runScope: 'project',
+  projectId: 'myorg/myrepo',
+  agentId: 'codaph',
+});
+
+const mirror = new JsonlMirror('.codaph');
+const pipeline = new IngestPipeline(mirror, {
+  memoryEngine: memory,
+  memoryWriteConcurrency: 4,
+  memoryBatchSize: 20,
+});
+
+// Events are automatically written to Mubit
+await pipeline.ingest('prompt.submitted', {
+  prompt: 'Implement user authentication',
+}, {
+  source: 'codex_sdk',
+  repoId: 'abc123',
+  sessionId: 'session-1',
+  threadId: 'thread-1',
+  sequence: 1,
+});
+
+await pipeline.flush();
+```
+
+## Semantic Search Example
+
+```typescript
+const memory = new MubitMemoryEngine({
+  apiKey: process.env.MUBIT_API_KEY,
+});
+
+const runId = memory.runIdForSession('abc123', 'session-1');
+
+const results = await memory.querySemanticContext({
+  runId,
+  query: 'What authentication methods were discussed?',
+  limit: 10,
+  includeLinkedRuns: true,
+});
+
+console.log('Relevant context:', results);
+```
+
+## Activity Streams
+
+The engine writes activity streams to Mubit for timeline visualization:
+
+- **Main activity stream**: Compacted event envelopes
+- **Prompt stream**: Separate stream for prompt-specific tracking
+- **Session summaries**: Aggregated session metadata
+- **Diff parts**: File change diffs for code review context
+
+## Circuit Breaker
+
+When used with `IngestPipeline`, Mubit writes automatically open a circuit after consecutive failures (default: 3). This prevents cascading failures while allowing local mirror writes to continue.

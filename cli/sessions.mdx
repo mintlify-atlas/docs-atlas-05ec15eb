@@ -1,0 +1,79 @@
+---
+title: 'codaph sessions'
+description: 'List captured agent sessions from local Codaph mirror'
+---
+
+## Usage
+
+```bash
+codaph sessions [options]
+```
+
+Lists all captured agent sessions from the local Codaph mirror (`.codaph/` directory). Sessions represent individual agent coding runs captured from Codex, Claude Code, or Gemini CLI.
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory path. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output results in JSON format instead of human-readable text.
+</ParamField>
+
+<ParamField path="--limit" type="integer" default="200">
+  Maximum number of sessions to return (1-5000).
+</ParamField>
+
+<ParamField path="--repo-id" type="string">
+  Filter sessions by repository ID. Auto-detected from git remote or project settings if not specified.
+</ParamField>
+
+## Examples
+
+### List recent sessions
+
+```bash
+codaph sessions
+```
+
+### List sessions with JSON output
+
+```bash
+codaph sessions --json
+```
+
+### List sessions for specific project
+
+```bash
+codaph sessions --cwd /path/to/project
+```
+
+## JSON Output Format
+
+```json
+{
+  "cwd": "/Users/dev/project",
+  "repoId": "owner/repo",
+  "total": 42,
+  "sessions": [
+    {
+      "sessionId": "ses_abc123",
+      "repoId": "owner/repo",
+      "actorId": "developer",
+      "source": "codex_sdk",
+      "startedAt": "2026-03-01T10:00:00.000Z",
+      "lastActivityAt": "2026-03-01T10:45:00.000Z",
+      "eventCount": 156,
+      "threadCount": 3
+    }
+  ],
+  "truncated": false
+}
+```
+
+## Related Commands
+
+- [codaph timeline](/cli/timeline) - View detailed event timeline for sessions
+- [codaph diff](/cli/diff) - View file changes made during sessions
+- [codaph inspect](/cli/inspect) - Inspect individual session details

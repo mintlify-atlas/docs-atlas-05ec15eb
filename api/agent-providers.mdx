@@ -1,0 +1,201 @@
+---
+title: 'Agent Providers'
+description: 'Functions and types for managing supported coding agent providers'
+---
+
+## Overview
+
+The agent providers module handles detection, configuration, and management of supported coding agents (Codex, Claude Code, Gemini CLI).
+
+## Types
+
+### AgentProviderId
+
+Supported agent provider identifiers.
+
+```typescript
+type AgentProviderId = "codex" | "claude-code" | "gemini-cli";
+```
+
+## Constants
+
+### AGENT_PROVIDER_ORDER
+
+Default ordering for agent providers.
+
+```typescript
+const AGENT_PROVIDER_ORDER: AgentProviderId[] = [
+  "codex",
+  "claude-code",
+  "gemini-cli"
+];
+```
+
+## Functions
+
+### isAgentProviderId
+
+Type guard to check if a value is a valid agent provider ID.
+
+```typescript
+function isAgentProviderId(value: unknown): value is AgentProviderId
+```
+
+<ParamField path="value" type="unknown" required>
+  Value to check
+</ParamField>
+
+**Returns:** `true` if value is a valid `AgentProviderId`
+
+### agentProviderLabel
+
+Returns human-readable label for a provider.
+
+```typescript
+function agentProviderLabel(provider: AgentProviderId): string
+```
+
+<ParamField path="provider" type="AgentProviderId" required>
+  Provider identifier
+</ParamField>
+
+**Returns:** Display label (e.g., "Codex", "Claude Code", "Gemini CLI")
+
+### agentProviderMarkerDir
+
+Returns the marker directory name for a provider.
+
+```typescript
+function agentProviderMarkerDir(provider: AgentProviderId): string
+```
+
+<ParamField path="provider" type="AgentProviderId" required>
+  Provider identifier
+</ParamField>
+
+**Returns:** Marker directory name (e.g., ".codex", ".claude", ".gemini")
+
+### normalizeAgentProviderList
+
+Normalizes a list of provider names into valid provider IDs.
+
+```typescript
+function normalizeAgentProviderList(
+  values: Iterable<unknown>
+): AgentProviderId[]
+```
+
+<ParamField path="values" type="Iterable<unknown>" required>
+  Raw provider names or identifiers
+</ParamField>
+
+**Returns:** Normalized and deduplicated list of valid provider IDs
+
+**Example:**
+```typescript
+normalizeAgentProviderList(['claude', 'gemini', 'claude'])
+// Returns: ['claude-code', 'gemini-cli']
+```
+
+### parseProvidersFlag
+
+Parses command-line provider flag into structured result.
+
+```typescript
+function parseProvidersFlag(
+  raw: string | null | undefined
+): { kind: "auto" | "all" } | { kind: "providers"; providers: AgentProviderId[] } | null
+```
+
+<ParamField path="raw" type="string | null | undefined" required>
+  Raw flag value
+</ParamField>
+
+**Returns:**
+- `{ kind: "auto" }` - Auto-detect providers
+- `{ kind: "all" }` - Use all providers
+- `{ kind: "providers", providers: [...] }` - Specific providers
+- `null` - Invalid or empty input
+
+**Example:**
+```typescript
+parseProvidersFlag('codex,claude')
+// Returns: { kind: 'providers', providers: ['codex', 'claude-code'] }
+
+parseProvidersFlag('auto')
+// Returns: { kind: 'auto' }
+```
+
+### detectAgentProvidersForRepo
+
+Detects which agent providers are configured for a repository.
+
+```typescript
+async function detectAgentProvidersForRepo(
+  repoRoot: string
+): Promise<AgentProviderId[]>
+```
+
+<ParamField path="repoRoot" type="string" required>
+  Absolute path to repository root
+</ParamField>
+
+**Returns:** List of detected providers based on marker files/directories
+
+**Detection Logic:**
+- **Codex:** Checks for `.codex/` directory
+- **Claude Code:** Checks for `.claude/`, `CLAUDE.md`, or `CLAUDE.local.md`
+- **Gemini CLI:** Checks for `.gemini/` directory
+
+**Example:**
+```typescript
+const providers = await detectAgentProvidersForRepo('/path/to/repo');
+// Returns: ['codex', 'claude-code'] if both markers found
+```
+
+### formatAgentProviderList
+
+Formats a provider list for display.
+
+```typescript
+function formatAgentProviderList(providers: AgentProviderId[]): string
+```
+
+<ParamField path="providers" type="AgentProviderId[]" required>
+  List of provider IDs
+</ParamField>
+
+**Returns:** Comma-separated display labels or "(none)"
+
+**Example:**
+```typescript
+formatAgentProviderList(['codex', 'claude-code'])
+// Returns: "Codex, Claude Code"
+
+formatAgentProviderList([])
+// Returns: "(none)"
+```
+
+## Usage Example
+
+```typescript
+import {
+  detectAgentProvidersForRepo,
+  parseProvidersFlag,
+  formatAgentProviderList,
+} from './lib/agent-providers';
+
+// CLI argument parsing
+const flagResult = parseProvidersFlag(process.argv[2]);
+let providers;
+
+if (!flagResult || flagResult.kind === 'auto') {
+  // Auto-detect from repository
+  providers = await detectAgentProvidersForRepo(process.cwd());
+  console.log('Detected:', formatAgentProviderList(providers));
+} else if (flagResult.kind === 'all') {
+  providers = AGENT_PROVIDER_ORDER;
+} else {
+  providers = flagResult.providers;
+}
+```

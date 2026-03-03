@@ -1,0 +1,551 @@
+---
+title: "Installation"
+description: "Install Codaph via npm, npx, or from source with bun"
+---
+
+## Overview
+
+Codaph can be installed in three ways:
+
+1. **npm (Global)** - Recommended for most users
+2. **npx (No Install)** - Quick testing without global install
+3. **From Source** - For contributors and local development
+
+<Info>
+  **Node.js requirement:** Codaph requires Node.js 18 or higher.
+</Info>
+
+## Method 1: npm (Global Install)
+
+Install Codaph globally to use the `codaph` command anywhere:
+
+<Steps>
+  <Step title="Install the package">
+    ```bash
+    npm install -g @codaph/codaph
+    ```
+  </Step>
+  
+  <Step title="Verify installation">
+    ```bash
+    codaph --version
+    codaph --help
+    ```
+  </Step>
+  
+  <Step title="Update to latest version">
+    ```bash
+    npm update -g @codaph/codaph
+    ```
+  </Step>
+</Steps>
+
+<Accordion title="Uninstall">
+  ```bash
+  npm uninstall -g @codaph/codaph
+  ```
+</Accordion>
+
+### Advantages
+
+- **Fast command access:** `codaph` is on your `PATH`
+- **Auto-updates:** Use `npm update -g` to stay current
+- **Works everywhere:** Available in all directories
+
+### Use When
+
+- You use Codaph regularly across multiple projects
+- You want the fastest command execution
+- You're comfortable with global npm packages
+
+## Method 2: npx (No Install)
+
+Run Codaph on-demand without installing:
+
+<CodeGroup>
+
+```bash Basic Usage
+npx @codaph/codaph --version
+npx @codaph/codaph init
+npx @codaph/codaph tui
+```
+
+```bash Explicit Package Name
+npx --yes --package @codaph/codaph codaph --help
+```
+
+```bash Skip Confirmation
+npx --yes @codaph/codaph status
+```
+
+</CodeGroup>
+
+<Warning>
+  `npx` downloads the package on first use in each session. This adds startup time but ensures you're always using the latest version.
+</Warning>
+
+### Advantages
+
+- **No global install:** Keeps your system clean
+- **Always latest:** Fetches newest version each run
+- **Easy testing:** Try Codaph without commitment
+
+### Use When
+
+- You're evaluating Codaph before committing
+- You prefer not to install global packages
+- You want to ensure latest version every time
+
+### MCP Setup with npx
+
+When using `npx`, adjust MCP configuration:
+
+```bash
+codaph mcp setup claude --mode npx --run
+```
+
+Or manually:
+
+```bash
+claude mcp add --scope user codaph -- npx --yes --package @codaph/codaph codaph mcp
+```
+
+## Method 3: From Source (Development)
+
+For contributors or local development:
+
+<Steps>
+  <Step title="Install Bun">
+    Codaph uses [Bun](https://bun.sh) for development:
+    
+    ```bash
+    curl -fsSL https://bun.sh/install | bash
+    ```
+    
+    Or visit [bun.sh](https://bun.sh) for other installation methods.
+    
+    <Note>
+      Requires Bun 1.3.9 or higher.
+    </Note>
+  </Step>
+  
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/mubit-ai/codaph.git
+    cd codaph
+    ```
+  </Step>
+  
+  <Step title="Install dependencies">
+    ```bash
+    bun install
+    ```
+  </Step>
+  
+  <Step title="Run type check and tests">
+    ```bash
+    bun run typecheck
+    bun test
+    ```
+  </Step>
+  
+  <Step title="Build the project">
+    ```bash
+    bun run build
+    ```
+    
+    This creates `dist/index.js` with the shebang for direct execution.
+  </Step>
+  
+  <Step title="Run from source">
+    Use `bun run cli` instead of `codaph`:
+    
+    ```bash
+    bun run cli --version
+    bun run cli init --cwd /path/to/project
+    bun run cli tui
+    ```
+  </Step>
+</Steps>
+
+### Development Commands
+
+<CodeGroup>
+
+```bash Run CLI
+bun run cli <command>
+```
+
+```bash Run TUI
+bun run tui
+```
+
+```bash Type Check
+bun run typecheck
+# or
+bun run lint
+```
+
+```bash Run Tests
+bun test
+bun test path/to/test.test.ts
+```
+
+```bash Build
+bun run build
+```
+
+```bash Install Hooks
+bun run hooks:install
+```
+
+</CodeGroup>
+
+### Advantages
+
+- **Full control:** Modify source code locally
+- **Latest changes:** Use unreleased features
+- **Debugging:** Add console.log and inspect behavior
+- **Contributing:** Required for pull requests
+
+### Use When
+
+- You're contributing to Codaph
+- You need bleeding-edge features
+- You're debugging issues or testing fixes
+- You want to understand the codebase
+
+## Verify Installation
+
+After installation, verify Codaph is working:
+
+<CodeGroup>
+
+```bash Check Version
+codaph --version
+# or
+npx @codaph/codaph --version
+# or
+bun run cli --version
+```
+
+```bash Show Help
+codaph --help
+```
+
+```bash Run Doctor
+codaph doctor
+```
+
+</CodeGroup>
+
+Expected output from `codaph --version`:
+
+```
+0.1.15
+```
+
+<Note>
+  Version numbers will vary. The important thing is seeing a version string without errors.
+</Note>
+
+## System Requirements
+
+<Tabs>
+  <Tab title="Required">
+    - **Node.js** 18 or higher
+    - **Git** (for auto-detection of project metadata)
+    - **Terminal** with ANSI color support (for TUI)
+  </Tab>
+  
+  <Tab title="Recommended">
+    - **Mubit API key** (for cloud sync)
+    - **gh CLI** (for auto-detecting GitHub actor ID)
+    - **Coding agent CLI** (Codex, Claude Code, or Gemini CLI)
+  </Tab>
+  
+  <Tab title="Optional">
+    - **OpenAI API key** (for enhanced query/chat)
+    - **Bun** 1.3.9+ (for development from source)
+  </Tab>
+</Tabs>
+
+## Environment Setup
+
+After installation, configure your environment:
+
+<Steps>
+  <Step title="Get a Mubit API key">
+    Create one at [console.mubit.ai](https://console.mubit.ai)
+  </Step>
+  
+  <Step title="Configure Codaph">
+    ```bash
+    codaph setup --mubit-api-key <your-key>
+    ```
+    
+    Or use environment variables:
+    ```bash
+    export MUBIT_API_KEY=<your-key>
+    ```
+  </Step>
+  
+  <Step title="Optional: Add OpenAI">
+    ```bash
+    codaph setup --openai-api-key <your-openai-key>
+    ```
+    
+    Or:
+    ```bash
+    export OPENAI_API_KEY=<your-key>
+    export OPENAI_MODEL=gpt-4.1-mini  # optional override
+    ```
+  </Step>
+  
+  <Step title="Verify configuration">
+    ```bash
+    codaph doctor
+    ```
+  </Step>
+</Steps>
+
+## Configuration Files
+
+Codaph stores configuration in these locations:
+
+<AccordionGroup>
+  <Accordion title="Global Settings" icon="gear">
+    **Location:** `~/.codaph/settings.json`
+    
+    Stores:
+    - Mubit API key
+    - OpenAI API key
+    - Mubit actor ID
+    - Per-project settings
+    
+    ```json
+    {
+      "mubitApiKey": "sk-...",
+      "openAiApiKey": "sk-...",
+      "mubitActorId": "your-username",
+      "projects": {
+        "/path/to/project": {
+          "mubitProjectId": "owner/repo",
+          "agentProviders": ["codex", "claude-code"]
+        }
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Project Registry" icon="folder-tree">
+    **Location:** `~/.codaph/registry.json`
+    
+    Tracks initialized projects:
+    ```json
+    {
+      "projects": ["/path/to/project-1", "/path/to/project-2"],
+      "lastProjectPath": "/path/to/project-1"
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Project Configuration" icon="file-code">
+    **Location:** `<project>/.codaph/project.json`
+    
+    Per-project settings:
+    ```json
+    {
+      "schema": "codaph.project.v2",
+      "projectPath": "/path/to/project",
+      "repoId": "owner/repo",
+      "mubitProjectId": "owner/repo",
+      "agentProviders": ["codex"],
+      "syncAutomation": {
+        "enabled": true,
+        "gitPostCommit": true,
+        "agentComplete": true
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="MCP Template" icon="plug">
+    **Location:** `<project>/.codaph/mcp/claude-code.json`
+    
+    Claude Code MCP configuration template:
+    ```json
+    {
+      "mcpServers": {
+        "codaph": {
+          "type": "stdio",
+          "command": "codaph",
+          "args": ["mcp"]
+        }
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Upgrade Codaph
+
+Keep Codaph up to date:
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm update -g @codaph/codaph
+    codaph --version
+    ```
+  </Tab>
+  
+  <Tab title="npx">
+    npx always uses the latest version by default. No manual update needed.
+    
+    Force cache clear:
+    ```bash
+    npm cache clean --force
+    npx @codaph/codaph --version
+    ```
+  </Tab>
+  
+  <Tab title="Source">
+    ```bash
+    cd /path/to/codaph
+    git pull origin main
+    bun install
+    bun run build
+    bun run cli --version
+    ```
+  </Tab>
+</Tabs>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Command not found: codaph" icon="circle-xmark">
+    If `codaph` is not on your PATH after `npm install -g`:
+    
+    1. Check npm global bin location:
+       ```bash
+       npm config get prefix
+       ```
+    
+    2. Add to PATH:
+       ```bash
+       export PATH="$(npm config get prefix)/bin:$PATH"
+       ```
+    
+    3. Or use npx:
+       ```bash
+       npx @codaph/codaph --version
+       ```
+  </Accordion>
+  
+  <Accordion title="Permission denied" icon="lock">
+    On Linux/macOS, you may need sudo:
+    ```bash
+    sudo npm install -g @codaph/codaph
+    ```
+    
+    Or configure npm to install globally without sudo:
+    ```bash
+    mkdir ~/.npm-global
+    npm config set prefix '~/.npm-global'
+    export PATH=~/.npm-global/bin:$PATH
+    npm install -g @codaph/codaph
+    ```
+  </Accordion>
+  
+  <Accordion title="Node version too old" icon="hourglass">
+    Codaph requires Node.js 18+. Check your version:
+    ```bash
+    node --version
+    ```
+    
+    Upgrade via [nvm](https://github.com/nvm-sh/nvm):
+    ```bash
+    nvm install 20
+    nvm use 20
+    npm install -g @codaph/codaph
+    ```
+  </Accordion>
+  
+  <Accordion title="Bun installation fails" icon="bug">
+    If Bun install fails:
+    
+    1. Try the standalone installer:
+       ```bash
+       curl -fsSL https://bun.sh/install | bash
+       ```
+    
+    2. Or use Homebrew (macOS):
+       ```bash
+       brew install oven-sh/bun/bun
+       ```
+    
+    3. Or download from [bun.sh/download](https://bun.sh/download)
+  </Accordion>
+</AccordionGroup>
+
+## Uninstall Codaph
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm uninstall -g @codaph/codaph
+    ```
+    
+    Optional: Remove configuration:
+    ```bash
+    rm -rf ~/.codaph
+    ```
+  </Tab>
+  
+  <Tab title="npx">
+    No uninstall needed - npx doesn't persist packages.
+    
+    Optional: Clear npm cache:
+    ```bash
+    npm cache clean --force
+    ```
+  </Tab>
+  
+  <Tab title="Source">
+    ```bash
+    rm -rf /path/to/codaph
+    ```
+    
+    Optional: Remove configuration:
+    ```bash
+    rm -rf ~/.codaph
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+  Removing `~/.codaph` deletes your API keys and project settings. Export important data first.
+</Warning>
+
+## Next Steps
+
+After installation:
+
+<CardGroup cols={2}>
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Get your first project set up in minutes.
+  </Card>
+  
+  <Card title="CLI Overview" icon="terminal" href="/cli/overview">
+    Learn about available commands and flags.
+  </Card>
+  
+  <Card title="MCP Setup" icon="plug" href="/guides/mcp-setup">
+    Connect Claude Code via MCP.
+  </Card>
+  
+  <Card title="Troubleshooting" icon="wrench" href="/troubleshooting">
+    Solutions to common problems.
+  </Card>
+</CardGroup>

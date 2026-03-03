@@ -1,0 +1,136 @@
+---
+title: 'codaph timeline'
+description: 'View detailed event timeline from captured agent sessions'
+---
+
+## Usage
+
+```bash
+codaph timeline [options]
+```
+
+Reads and displays timeline events from the local Codaph mirror. Timeline events include agent prompts, reasoning, tool calls, file edits, and completions.
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory path. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--session-id" type="string">
+  Filter events to a specific session ID.
+</ParamField>
+
+<ParamField path="--thread-id" type="string">
+  Filter events to a specific thread ID within a session.
+</ParamField>
+
+<ParamField path="--actor-id" type="string">
+  Filter events by actor/contributor ID.
+</ParamField>
+
+<ParamField path="--from" type="string">
+  ISO timestamp lower bound for filtering events.
+</ParamField>
+
+<ParamField path="--to" type="string">
+  ISO timestamp upper bound for filtering events.
+</ParamField>
+
+<ParamField path="--item-type" type="string">
+  Filter by event type (e.g., `prompt`, `completion`, `tool_call`, `edit`).
+</ParamField>
+
+<ParamField path="--offset" type="integer" default="0">
+  Skip the first N events in results.
+</ParamField>
+
+<ParamField path="--limit" type="integer" default="200">
+  Maximum number of events to return (1-1000).
+</ParamField>
+
+<ParamField path="--timeline-limit" type="integer" default="1200">
+  Alias for `--limit`.
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output results in JSON format.
+</ParamField>
+
+<ParamField path="--repo-id" type="string">
+  Filter events by repository ID.
+</ParamField>
+
+## Examples
+
+### View recent timeline events
+
+```bash
+codaph timeline --limit 50
+```
+
+### View timeline for specific session
+
+```bash
+codaph timeline --session-id ses_abc123
+```
+
+### View timeline with time filter
+
+```bash
+codaph timeline --from 2026-03-01T00:00:00Z --to 2026-03-02T00:00:00Z
+```
+
+### View timeline for specific actor
+
+```bash
+codaph timeline --actor-id developer --limit 100
+```
+
+## JSON Output Format
+
+```json
+{
+  "cwd": "/Users/dev/project",
+  "repoId": "owner/repo",
+  "filter": {
+    "repoId": "owner/repo",
+    "sessionId": "ses_abc123"
+  },
+  "offset": 0,
+  "limit": 200,
+  "total": 156,
+  "returned": 156,
+  "truncated": false,
+  "events": [
+    {
+      "eventId": "evt_xyz789",
+      "source": "codex_sdk",
+      "repoId": "owner/repo",
+      "actorId": "developer",
+      "sessionId": "ses_abc123",
+      "threadId": "thread_001",
+      "ts": "2026-03-01T10:00:00.000Z",
+      "eventType": "prompt",
+      "payload": {
+        "content": "Fix the login bug"
+      }
+    }
+  ]
+}
+```
+
+## Event Types
+
+- `prompt` - User prompt to the agent
+- `completion` - Agent response/completion
+- `tool_call` - Agent tool invocation
+- `edit` - File edit operation
+- `reasoning` - Agent reasoning/thinking
+- `error` - Error event
+
+## Related Commands
+
+- [codaph sessions](/cli/sessions) - List all captured sessions
+- [codaph diff](/cli/diff) - View file changes from sessions
+- [codaph inspect](/cli/inspect) - Inspect session details

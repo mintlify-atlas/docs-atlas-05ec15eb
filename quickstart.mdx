@@ -1,80 +1,489 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get from zero to your first working sync and TUI session in minutes"
 ---
 
-## Get started in three steps
+## Overview
 
-Get your documentation site running locally and make your first customization.
+This guide walks you through:
 
-### Step 1: Set up your local environment
+1. Getting a Mubit API key
+2. Installing Codaph
+3. Setting up your first project
+4. Running your first sync
+5. Exploring the TUI
+6. Setting up MCP integration (optional)
+
+<Info>
+  **Time to complete:** 5-10 minutes
+</Info>
+
+## Prerequisites
 
 <AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
+  <Accordion title="Required" icon="check">
+    - A repository you want to inspect
+    - A coding agent CLI you use (Codex, Claude Code, or Gemini CLI)
+    - Node.js 18 or higher
+    - Git installed
   </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
+  
+  <Accordion title="Optional (Recommended)" icon="star">
+    - OpenAI API key for enhanced query/chat quality
+    - `gh` CLI for auto-detecting GitHub actor ID
   </Accordion>
 </AccordionGroup>
 
-### Step 2: Deploy your changes
+## Step 1: Get Your Mubit API Key
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
+Codaph uses Mubit for shared cloud memory and sync. You need a Mubit API key to enable collaboration features.
+
+<Steps>
+  <Step title="Create a Mubit account">
+    Navigate to [console.mubit.ai](https://console.mubit.ai) and create an account or sign in.
+  </Step>
+  
+  <Step title="Generate an API key">
+    In the Mubit console:
+    1. Navigate to the developer/API access area
+    2. Click **Create API Key**
+    3. Copy the key and store it securely
     
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
+    <Warning>
+      **Do not commit your Mubit API key to your repository.** Use environment variables or Codaph's secure settings store.
+    </Warning>
+  </Step>
+  
+  <Step title="Optional: Get an OpenAI key">
+    For OpenAI-assisted query/chat synthesis:
+    1. Get an API key from [platform.openai.com](https://platform.openai.com)
+    2. Default model is `gpt-4.1-mini` (configurable via `OPENAI_MODEL`)
+    
+    <Note>
+      Without OpenAI, Codaph falls back to Mubit responses for queries.
+    </Note>
+  </Step>
+</Steps>
+
+## Step 2: Install Codaph
+
+See the [Installation Guide](/installation) for detailed instructions. Quick options:
+
+<CodeGroup>
+
+```bash npm (Global)
+npm install -g @codaph/codaph
+codaph --version
+```
+
+```bash npx (No Install)
+npx @codaph/codaph --version
+```
+
+```bash From Source (Development)
+git clone https://github.com/mubit-ai/codaph.git
+cd codaph
+bun install
+bun run build
+bun run cli --version
+```
+
+</CodeGroup>
+
+## Step 3: Configure API Keys
+
+Set your Mubit API key globally (recommended before `codaph init`):
+
+<CodeGroup>
+
+```bash Via Setup Command
+codaph setup --mubit-api-key <your-mubit-key>
+
+# Optional: Add OpenAI key for enhanced queries
+codaph setup --openai-api-key <your-openai-key>
+```
+
+```bash Via Environment Variables
+export MUBIT_API_KEY=<your-mubit-key>
+
+# Optional OpenAI setup
+export OPENAI_API_KEY=<your-openai-key>
+export OPENAI_MODEL=gpt-4.1-mini  # default, can override
+```
+
+```bash Check Configuration
+codaph doctor
+```
+
+</CodeGroup>
+
+<Info>
+  Keys are stored in `~/.codaph/settings.json`. If you skip this step, `codaph init` will prompt for the Mubit key.
+</Info>
+
+## Step 4: Initialize Your Project
+
+Navigate to your repository and run the initialization wizard:
+
+<Steps>
+  <Step title="Navigate to your project">
+    ```bash
+    cd /path/to/your/project
+    ```
+  </Step>
+  
+  <Step title="Run codaph init">
+    ```bash
+    codaph init
+    ```
+    
+    The wizard will:
+    - Prompt for Mubit API key if not configured
+    - Detect agent providers (`.codex/`, `.claude/`, `.gemini/`)
+    - Let you multi-select which agents to track
+    - Set up automatic sync hooks (post-commit, agent-complete)
+    - Create `.codaph/project.json` and `.codaph/mcp/claude-code.json`
+  </Step>
+  
+  <Step title="Review what was created">
+    ```bash
+    ls -la .codaph/
+    ```
+    
+    You should see:
+    - `project.json` - Project configuration
+    - `mcp/claude-code.json` - MCP template for Claude Code
+  </Step>
+</Steps>
+
+<Accordion title="Non-interactive setup (CI/scripts)">
+  For automated environments, use explicit flags:
+  
+  ```bash
+  codaph setup --mubit-api-key <key>
+  cd /path/to/project
+  codaph init --yes --providers codex,claude-code
+  ```
 </Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+## Step 5: Run Your First Sync
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+Pull cloud activity and sync local state:
 
-### Step 3: Go live
+<CodeGroup>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+```bash Basic Sync
+codaph pull
+```
 
-## Next steps
+```bash Sync (Alias)
+codaph sync
+```
 
-Now that you have your docs running, explore these key features:
+```bash Check Status
+codaph status
+```
 
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+</CodeGroup>
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  `codaph pull` and `codaph sync` are equivalent commands. Both run the fast Mubit-first sync path.
 </Note>
+
+What happens during sync:
+
+<Steps>
+  <Step title="Pull from Mubit">
+    Downloads cloud timeline activity into your local `.codaph/` mirror.
+  </Step>
+  
+  <Step title="Deduplicate events">
+    Checks for duplicate events using `eventId` and skips already-imported items.
+  </Step>
+  
+  <Step title="Update state">
+    Writes sync state to `.codaph/mubit-remote-sync-state.json` for cooldown tracking.
+  </Step>
+</Steps>
+
+## Step 6: Explore the TUI
+
+Launch the terminal UI to browse agent activity:
+
+```bash
+codaph tui
+```
+
+### TUI Quick Reference
+
+<AccordionGroup>
+  <Accordion title="Navigation" icon="arrow-up-arrow-down">
+    - `↑/↓` or `j/k` - Move selection
+    - `Enter` - Inspect session details
+    - `Tab` - Switch between panels
+    - `q` - Quit / go back
+  </Accordion>
+  
+  <Accordion title="Session Actions" icon="play">
+    - `s` - Run sync now (push + pull)
+    - `r` - Pull cloud activity (manual refresh)
+    - `c` - Filter by contributor/actor
+    - `m` - Open Mubit chat panel (requires OpenAI)
+  </Accordion>
+  
+  <Accordion title="Inspection" icon="magnifying-glass">
+    Inside a session:
+    - View prompts, thoughts, and reasoning
+    - Browse file diffs with syntax highlighting
+    - See timeline of events with timestamps
+  </Accordion>
+</AccordionGroup>
+
+<Tip>
+  Press `?` inside the TUI to see all available keyboard shortcuts.
+</Tip>
+
+## Step 7: Query Mubit (Optional)
+
+Ask semantic questions about your codebase:
+
+<CodeGroup>
+
+```bash Query a Session
+codaph mubit query "what changed in auth?" --session <session-id>
+```
+
+```bash Query Entire Project
+codaph mubit query "how does the API handle rate limiting?"
+```
+
+```bash Force OpenAI Synthesis
+codaph mubit query "summarize recent changes" --agent
+```
+
+```bash Use Specific Model
+codaph mubit query "explain this refactor" --openai-model gpt-4o
+```
+
+</CodeGroup>
+
+<Info>
+  With `OPENAI_API_KEY` configured, Codaph synthesizes concise answers using OpenAI on top of Mubit evidence. Without it, you get raw Mubit responses.
+</Info>
+
+## Step 8: Backfill History (Optional)
+
+Import older local agent sessions from Codex, Claude Code, or Gemini CLI:
+
+<CodeGroup>
+
+```bash Import All Detected Providers
+codaph push
+```
+
+```bash Import Specific Providers
+codaph push --providers codex,claude-code
+```
+
+```bash Import with Progress
+codaph import  # alias for push
+```
+
+```bash Local-Only (No Mubit Sync)
+codaph push --local-only
+```
+
+</CodeGroup>
+
+<Warning>
+  `codaph push` scans your entire agent history directories (`.codex/`, `.claude/`, `.gemini/`). Run once or occasionally, not daily.
+</Warning>
+
+What gets imported:
+
+<Steps>
+  <Step title="Scan directories">
+    Looks for agent history files in marker directories.
+  </Step>
+  
+  <Step title="Parse sessions">
+    Extracts prompts, thoughts, and events from agent JSON/JSONL files.
+  </Step>
+  
+  <Step title="Ingest to mirror">
+    Writes canonical events to `.codaph/` with deduplication.
+  </Step>
+  
+  <Step title="Sync to Mubit">
+    Publishes imported sessions to Mubit for team visibility.
+  </Step>
+</Steps>
+
+## Step 9: Set Up MCP Integration (Optional)
+
+Connect Claude Code to Codaph via MCP for programmatic access:
+
+<CodeGroup>
+
+```bash Automated Setup (Recommended)
+codaph mcp setup claude --scope user --run
+```
+
+```bash Preview Command
+codaph mcp setup claude --scope user
+```
+
+```bash Manual Setup
+claude mcp add --scope user codaph -- codaph mcp
+```
+
+</CodeGroup>
+
+<Info>
+  User scope (`~/.claude.json`) is recommended because one setup works across all repos. Codaph tools accept `cwd` to target specific projects.
+</Info>
+
+Verify the connection:
+
+1. Open Claude Code
+2. Navigate to `/mcp`
+3. Confirm `codaph` shows `connected`
+
+See the [MCP Setup Guide](/guides/mcp-setup) for troubleshooting and advanced configuration.
+
+## Verify Your Setup
+
+Check that everything is working:
+
+<CodeGroup>
+
+```bash Check Doctor
+codaph doctor
+```
+
+```bash Check Status
+codaph status --json
+```
+
+```bash List Sessions
+codaph sessions
+```
+
+</CodeGroup>
+
+Expected output from `codaph status`:
+
+- **Mubit runtime:** enabled
+- **Sync automation:** enabled
+- **Last remote pull:** recent timestamp
+- **Agent providers:** your selected providers (codex, claude-code, etc.)
+
+## Team Quickstart
+
+For teams sharing a Mubit project:
+
+<Steps>
+  <Step title="Everyone runs codaph init">
+    Each team member initializes Codaph in the shared repository.
+  </Step>
+  
+  <Step title="Use the same Mubit project ID">
+    Set `--mubit-project-id <owner/repo>` or let Codaph auto-detect from `git remote origin`.
+  </Step>
+  
+  <Step title="Unique actor IDs">
+    Codaph auto-detects actor ID from `gh api user`, git config, or `$USER`. Ensure each person has a unique ID.
+  </Step>
+  
+  <Step title="Backfill once">
+    One or more contributors run `codaph push` to seed Mubit with historical sessions.
+  </Step>
+  
+  <Step title="Everyone syncs daily">
+    Team members run `codaph pull` to see each other's agent activity.
+  </Step>
+</Steps>
+
+See [Collaboration with Mubit](/guides/collaboration) for advanced team workflows.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Mubit connection fails" icon="circle-xmark">
+    Check your API key:
+    ```bash
+    codaph doctor
+    ```
+    
+    Verify key is set:
+    ```bash
+    echo $MUBIT_API_KEY
+    ```
+    
+    Or check settings file:
+    ```bash
+    cat ~/.codaph/settings.json
+    ```
+  </Accordion>
+  
+  <Accordion title="No sessions show up" icon="empty-set">
+    Run a backfill to import local history:
+    ```bash
+    codaph push
+    ```
+    
+    Check if agent directories exist:
+    ```bash
+    ls -la .codex .claude .gemini
+    ```
+  </Accordion>
+  
+  <Accordion title="TUI shows errors" icon="triangle-exclamation">
+    Check sync state:
+    ```bash
+    codaph status
+    cat .codaph/mubit-remote-sync-state.json
+    ```
+    
+    Try a fresh pull:
+    ```bash
+    codaph pull --refresh
+    ```
+  </Accordion>
+  
+  <Accordion title="MCP connection failed" icon="plug">
+    Test the server directly:
+    ```bash
+    codaph mcp
+    ```
+    
+    Re-run setup:
+    ```bash
+    codaph mcp setup claude --run
+    ```
+    
+    Check Claude Code `/mcp` panel for errors.
+  </Accordion>
+</AccordionGroup>
+
+For more help, see the [Troubleshooting Guide](/troubleshooting).
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="TUI Guide" icon="keyboard" href="/guides/tui">
+    Master all TUI keyboard shortcuts and workflows.
+  </Card>
+  
+  <Card title="CLI Reference" icon="terminal" href="/cli/overview">
+    Explore all available commands and flags.
+  </Card>
+  
+  <Card title="Collaboration" icon="users" href="/guides/collaboration">
+    Set up team workflows with shared Mubit memory.
+  </Card>
+  
+  <Card title="Architecture" icon="sitemap" href="/architecture">
+    Understand Codaph's dual-store design and pipeline flow.
+  </Card>
+</CardGroup>

@@ -1,0 +1,276 @@
+---
+title: 'History Sync Functions'
+description: 'Import historical agent sessions from Codex, Claude Code, and Gemini CLI'
+---
+
+## Overview
+
+The history sync modules import past agent sessions from local history files into the Codaph mirror and memory stores. Each provider has a dedicated sync function.
+
+## Codex History Sync
+
+### syncCodexHistory
+
+Imports Codex session history from `~/.codex/sessions/`.
+
+```typescript
+async function syncCodexHistory(
+  options: SyncCodexHistoryOptions
+): Promise<CodexHistorySyncSummary>
+```
+
+<ParamField path="options.projectPath" type="string" required>
+  Project root path to match against session CWDs
+</ParamField>
+
+<ParamField path="options.projectPaths" type="string[]" optional>
+  Additional project paths to match (for multi-root workspaces)
+</ParamField>
+
+<ParamField path="options.pipeline" type="IngestPipeline" required>
+  Ingest pipeline for event processing
+</ParamField>
+
+<ParamField path="options.repoId" type="string" optional>
+  Repository ID (auto-generated if not provided)
+</ParamField>
+
+<ParamField path="options.actorId" type="string | null" optional>
+  Actor ID to assign to imported events
+</ParamField>
+
+<ParamField path="options.codexSessionsRoot" type="string" optional>
+  Custom path to Codex sessions directory (defaults to `~/.codex/sessions`)
+</ParamField>
+
+<ParamField path="options.mirrorRoot" type="string" optional>
+  Custom mirror root (defaults to `.codaph` in project)
+</ParamField>
+
+<ParamField path="options.onProgress" type="(progress: CodexHistorySyncProgress) => void" optional>
+  Progress callback invoked periodically during sync
+</ParamField>
+
+<ResponseField name="scannedFiles" type="number">
+  Total JSONL files scanned
+</ResponseField>
+
+<ResponseField name="matchedFiles" type="number">
+  Files that matched the project path
+</ResponseField>
+
+<ResponseField name="importedEvents" type="number">
+  Total events imported
+</ResponseField>
+
+<ResponseField name="importedSessions" type="number">
+  Unique sessions imported
+</ResponseField>
+
+## Claude Code History Sync
+
+### syncClaudeHistory
+
+Imports Claude Code history from `~/.claude/projects/`.
+
+```typescript
+async function syncClaudeHistory(
+  options: SyncClaudeHistoryOptions
+): Promise<ClaudeHistorySyncSummary>
+```
+
+<ParamField path="options.projectPath" type="string" required>
+  Project root path to match
+</ParamField>
+
+<ParamField path="options.projectPaths" type="string[]" optional>
+  Additional project paths
+</ParamField>
+
+<ParamField path="options.pipeline" type="IngestPipeline" required>
+  Ingest pipeline
+</ParamField>
+
+<ParamField path="options.repoId" type="string" optional>
+  Repository ID
+</ParamField>
+
+<ParamField path="options.actorId" type="string | null" optional>
+  Actor ID for events
+</ParamField>
+
+<ParamField path="options.claudeProjectsRoot" type="string" optional>
+  Custom Claude projects directory (defaults to `~/.claude/projects`)
+</ParamField>
+
+<ParamField path="options.mirrorRoot" type="string" optional>
+  Mirror root directory
+</ParamField>
+
+<ParamField path="options.onProgress" type="(progress: ClaudeHistorySyncProgress) => void" optional>
+  Progress callback
+</ParamField>
+
+<ResponseField name="scannedFiles" type="number">
+  Total files scanned
+</ResponseField>
+
+<ResponseField name="matchedFiles" type="number">
+  Files matching project
+</ResponseField>
+
+<ResponseField name="importedEvents" type="number">
+  Events imported
+</ResponseField>
+
+<ResponseField name="importedSessions" type="number">
+  Sessions imported
+</ResponseField>
+
+## Gemini CLI History Sync
+
+### syncGeminiHistory
+
+Imports Gemini CLI history from `~/.gemini/history/` and `~/.gemini/tmp/`.
+
+```typescript
+async function syncGeminiHistory(
+  options: SyncGeminiHistoryOptions
+): Promise<GeminiHistorySyncSummary>
+```
+
+<ParamField path="options.projectPath" type="string" required>
+  Project root path
+</ParamField>
+
+<ParamField path="options.projectPaths" type="string[]" optional>
+  Additional project paths
+</ParamField>
+
+<ParamField path="options.pipeline" type="IngestPipeline" required>
+  Ingest pipeline
+</ParamField>
+
+<ParamField path="options.repoId" type="string" optional>
+  Repository ID
+</ParamField>
+
+<ParamField path="options.actorId" type="string | null" optional>
+  Actor ID
+</ParamField>
+
+<ParamField path="options.geminiHistoryRoot" type="string" optional>
+  Custom Gemini history directory (defaults to `~/.gemini/history`)
+</ParamField>
+
+<ParamField path="options.mirrorRoot" type="string" optional>
+  Mirror root
+</ParamField>
+
+<ParamField path="options.onProgress" type="(progress: GeminiHistorySyncProgress) => void" optional>
+  Progress callback
+</ParamField>
+
+<ResponseField name="scannedFiles" type="number">
+  Files scanned
+</ResponseField>
+
+<ResponseField name="matchedFiles" type="number">
+  Files matched
+</ResponseField>
+
+<ResponseField name="importedEvents" type="number">
+  Events imported
+</ResponseField>
+
+<ResponseField name="importedSessions" type="number">
+  Sessions imported
+</ResponseField>
+
+## Common Patterns
+
+### Incremental Sync
+
+All sync functions maintain state to avoid re-importing:
+
+- **File-level tracking**: Uses size and mtime to detect unchanged files
+- **Line/entry cursors**: Resumes from last processed line
+- **State persistence**: Stores sync state in `.codaph/index/{repoId}/{provider}-history-sync.json`
+
+### Project Matching
+
+History files are matched against the project using:
+
+1. **CWD extraction**: Reads session working directory from history metadata
+2. **Path normalization**: Resolves symlinks and canonicalizes paths
+3. **Multi-root support**: Matches against all configured project paths
+
+### Event Projection
+
+Each provider transforms native history format to Codaph events:
+
+| Provider | Source Format | Projected Events |
+|----------|---------------|------------------|
+| **Codex** | `session_meta`, `response_item`, `event_msg` | `thread.started`, `prompt.submitted`, `item.completed` |
+| **Claude** | `user`, `assistant` messages | `prompt.submitted`, `item.completed` (reasoning, messages) |
+| **Gemini** | Tool calls, message pairs | `prompt.submitted`, `item.completed` (messages, file changes) |
+
+## Usage Example
+
+```typescript
+import { syncCodexHistory } from './codex-history-sync';
+import { syncClaudeHistory } from './claude-history-sync';
+import { syncGeminiHistory } from './gemini-history-sync';
+import { IngestPipeline } from './lib/ingest-pipeline';
+import { JsonlMirror } from './lib/mirror-jsonl';
+
+const mirror = new JsonlMirror('.codaph');
+const pipeline = new IngestPipeline(mirror);
+
+// Sync all providers
+const results = await Promise.all([
+  syncCodexHistory({
+    projectPath: process.cwd(),
+    pipeline,
+    actorId: 'alice',
+    onProgress: (p) => {
+      console.log(`Codex: ${p.importedEvents} events`);
+    },
+  }),
+  syncClaudeHistory({
+    projectPath: process.cwd(),
+    pipeline,
+    actorId: 'alice',
+  }),
+  syncGeminiHistory({
+    projectPath: process.cwd(),
+    pipeline,
+    actorId: 'alice',
+  }),
+]);
+
+await pipeline.flush();
+
+const [codex, claude, gemini] = results;
+console.log('Imported:');
+console.log(`  Codex: ${codex.importedEvents} events, ${codex.importedSessions} sessions`);
+console.log(`  Claude: ${claude.importedEvents} events, ${claude.importedSessions} sessions`);
+console.log(`  Gemini: ${gemini.importedEvents} events, ${gemini.importedSessions} sessions`);
+```
+
+## Progress Tracking
+
+```typescript
+import type { CodexHistorySyncProgress } from './codex-history-sync';
+
+await syncCodexHistory({
+  projectPath: '.',
+  pipeline,
+  onProgress: (progress: CodexHistorySyncProgress) => {
+    const pct = (progress.processedFiles / progress.scannedFiles) * 100;
+    console.log(`${pct.toFixed(1)}% - ${progress.currentFile}`);
+    console.log(`  Line ${progress.currentLine}, Session: ${progress.currentSessionId}`);
+    console.log(`  Matched: ${progress.matchedFiles}, Events: ${progress.importedEvents}`);
+  },
+});
+```

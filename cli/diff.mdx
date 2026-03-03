@@ -1,0 +1,96 @@
+---
+title: 'codaph diff'
+description: 'View file changes from captured agent sessions'
+---
+
+## Usage
+
+```bash
+codaph diff <session-id> [options]
+```
+
+Summarizes file changes made during a Codaph session. Shows which files were created, modified, or deleted by the agent.
+
+## Arguments
+
+<ParamField path="session-id" type="string" required>
+  The session ID to get diff summary for.
+</ParamField>
+
+## Options
+
+<ParamField path="--cwd" type="string">
+  Working directory path. Defaults to current directory.
+</ParamField>
+
+<ParamField path="--path-filter" type="string">
+  Filter results to files matching this path pattern.
+</ParamField>
+
+<ParamField path="--json" type="boolean" default="false">
+  Output results in JSON format.
+</ParamField>
+
+<ParamField path="--repo-id" type="string">
+  Repository ID. Auto-detected if not specified.
+</ParamField>
+
+## Examples
+
+### View diff summary for a session
+
+```bash
+codaph diff ses_abc123
+```
+
+### Filter to specific path
+
+```bash
+codaph diff ses_abc123 --path-filter src/
+```
+
+### Get JSON output
+
+```bash
+codaph diff ses_abc123 --json
+```
+
+## JSON Output Format
+
+```json
+{
+  "cwd": "/Users/dev/project",
+  "repoId": "owner/repo",
+  "sessionId": "ses_abc123",
+  "pathFilter": null,
+  "count": 5,
+  "files": [
+    {
+      "path": "src/auth/login.ts",
+      "editCount": 3,
+      "firstEditAt": "2026-03-01T10:15:00.000Z",
+      "lastEditAt": "2026-03-01T10:30:00.000Z",
+      "operation": "modified"
+    },
+    {
+      "path": "src/auth/session.ts",
+      "editCount": 1,
+      "firstEditAt": "2026-03-01T10:20:00.000Z",
+      "lastEditAt": "2026-03-01T10:20:00.000Z",
+      "operation": "created"
+    }
+  ]
+}
+```
+
+## File Operations
+
+- `created` - File was created during the session
+- `modified` - Existing file was edited
+- `deleted` - File was removed
+
+## Related Commands
+
+- [codaph timeline](/cli/timeline) - View full event timeline
+- [codaph sessions](/cli/sessions) - List all sessions
+- [codaph inspect](/cli/inspect) - Inspect session details
