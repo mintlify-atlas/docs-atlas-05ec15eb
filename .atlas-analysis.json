@@ -1,0 +1,179 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Codaph",
+  "projectDescription": "Terminal-first CLI/TUI for inspecting coding-agent activity with shared Mubit-backed memory.",
+  "theme": "aspen",
+  "primaryColor": "#6366f1",
+  "lightColor": "#818cf8",
+  "darkColor": "#4f46e5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "architecture",
+              "data-model",
+              "identity-resolution",
+              "sync-automation"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/tui",
+              "guides/mcp-setup",
+              "guides/collaboration",
+              "guides/agent-providers"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/repair-cloud",
+              "advanced/worktrees",
+              "advanced/direct-capture"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "troubleshooting",
+              "faq"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "CLI Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "cli/overview",
+              "cli/environment-variables"
+            ]
+          },
+          {
+            "group": "Primary Commands",
+            "pages": [
+              "cli/setup",
+              "cli/init",
+              "cli/sync",
+              "cli/pull",
+              "cli/push",
+              "cli/status",
+              "cli/tui"
+            ]
+          },
+          {
+            "group": "Inspection",
+            "pages": [
+              "cli/sessions",
+              "cli/timeline",
+              "cli/diff",
+              "cli/inspect"
+            ]
+          },
+          {
+            "group": "MCP Integration",
+            "pages": [
+              "cli/mcp",
+              "cli/mcp-setup"
+            ]
+          },
+          {
+            "group": "Utilities",
+            "pages": [
+              "cli/doctor",
+              "cli/mubit-query",
+              "cli/hooks",
+              "cli/repair"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core Types",
+            "pages": [
+              "api/core-types",
+              "api/agent-providers"
+            ]
+          },
+          {
+            "group": "Adapters",
+            "pages": [
+              "api/adapter-codex-sdk",
+              "api/adapter-codex-exec",
+              "api/history-sync"
+            ]
+          },
+          {
+            "group": "Storage",
+            "pages": [
+              "api/mirror-jsonl",
+              "api/memory-mubit",
+              "api/ingest-pipeline"
+            ]
+          },
+          {
+            "group": "Query",
+            "pages": [
+              "api/query-service"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Terminal UI for inspecting coding agent sessions, prompts, thoughts, and diffs",
+    "Shared collaborative memory through Mubit cloud backend",
+    "Multi-agent support (Codex, Claude Code, Gemini CLI)",
+    "Local JSONL mirror for deterministic timeline rendering",
+    "Automatic sync via git hooks and agent-complete hooks",
+    "MCP server for Claude Code integration",
+    "Actor attribution and identity resolution",
+    "OpenAI-assisted query synthesis over Mubit evidence"
+  ],
+  "publicApiSurface": [
+    "codaph setup",
+    "codaph init",
+    "codaph sync",
+    "codaph pull",
+    "codaph push",
+    "codaph import",
+    "codaph status",
+    "codaph tui",
+    "codaph sessions",
+    "codaph timeline",
+    "codaph diff",
+    "codaph inspect",
+    "codaph mcp",
+    "codaph mcp setup claude",
+    "codaph mubit query",
+    "codaph doctor",
+    "codaph repair cloud",
+    "codaph hooks run",
+    "JsonlMirror",
+    "IngestPipeline",
+    "MubitMemoryEngine",
+    "QueryService",
+    "CodexSdkAdapter",
+    "CodexExecAdapter",
+    "CapturedEventEnvelope"
+  ]
+}
